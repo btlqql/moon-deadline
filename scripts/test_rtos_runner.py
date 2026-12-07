@@ -1,0 +1,98 @@
+"""Regression checks for genuine UART evidence and failed-preflight preservation."""
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import unittest
+import uuid
+from rtos import ROOT, validate_uart
+
+EVIDENCE = ROOT / 'docs/evidence/rtos-20261207'
+
+
+class RunnerChecks(unittest.TestCase):
+    def setUp(self):
+        self.good = (EVIDENCE/'scenario-1-uart.log').read_text(encoding='utf-8')
+        self.guard = (EVIDENCE/'scenario-1-stack-uart.log').read_text(encoding='utf-8')
+
+    def check_rejected(self, text, *, exit_code=0, panic=None, scenario=1, ticks=100):
+        with self.assertRaises(ValueError):
+            validate_uart(text, exit_code, panic, scenario=scenario, ticks=ticks)
+
+    def test_all_eight_archived_executions(self):
+        names = [*(f'scenario-{i}' for i in range(1,6)),
+                 'scenario-1-stack', 'scenario-1-allocation', 'scenario-1-initialization']
+        for name in names:
+            with self.subTest(name=name):
+                item = json.loads((EVIDENCE/(name+'-result.json')).read_text(encoding='utf-8'))
+                proof = validate_uart((EVIDENCE/(name+'-uart.log')).read_text(encoding='utf-8'),
+                                      item['exit_code'], item['expected_panic'],
+                                      scenario=item['scenario'], ticks=item['ticks'])
+                self.assertEqual(proof['status'], item['status'])
+                self.assertEqual(proof['first_task'], proof['entered_tasks'][0])
+
+    def test_duplicate_or_restarted_startup(self):
+        for marker in ('MOONDEADLINE_BOOT', 'MOONBIT_INIT_OK', 'TASKS_READY 5', 'FIRST_TASK 2'):
+            with self.subTest(marker=marker):
+                self.check_rejected(self.good + marker + '\n')
+
+    def test_startup_order(self):
+        self.check_rejected(self.good.replace('MOONDEADLINE_BOOT\nMOONBIT_INIT_OK',
+                                             'MOONBIT_INIT_OK\nMOONDEADLINE_BOOT'))
+
+    def test_first_selected_task_must_be_first_actual_task(self):
+        self.check_rejected(self.good.replace('FIRST_TASK 2', 'FIRST_TASK 1'))
+
+    def test_exact_numeric_records(self):
+        for record in ('FIRST_TASK 2', 'TASK_ENTER 2', 'TASKS_READY 5'):
+            with self.subTest(record=record):
+                self.check_rejected(self.good.replace(record, record+' extra', 1))
+                self.check_rejected(self.good.replace(record, record.replace(' ', '\t'), 1))
+
+    def test_out_of_range_and_duplicate_task_entries(self):
+        self.check_rejected(self.good.replace('TASK_ENTER 2', 'TASK_ENTER 16', 1))
+        self.check_rejected(self.good.replace('TASK_ENTER 2', 'TASK_ENTER 2\nTASK_ENTER 2', 1))
+
+    def test_positive_completion_requires_every_created_task(self):
+        self.check_rejected(self.good.replace('TASK_ENTER 0\n', '', 1))
+
+    def test_guard_must_have_one_exclusive_expected_failure(self):
+        self.check_rejected(self.guard+'PANIC 81\n', exit_code=1, panic=72)
+        self.check_rejected(self.guard+'FAULT CFSR 1\n', exit_code=1, panic=72)
+        self.check_rejected(self.guard+'RTOS_PASS\n', exit_code=1, panic=72)
+        self.check_rejected(self.guard, exit_code=0, panic=72)
+        self.check_rejected(self.guard, exit_code=1, panic=81)
+
+    def test_terminal_record_must_follow_all_target_activity(self):
+        self.check_rejected(self.good+'TRACE 101 1 0 0\n')
+        self.check_rejected(self.good+'TASK_RUNS 0 1\n')
+
+    def test_recorded_scenario_and_ticks_match_request(self):
+        self.check_rejected(self.good, scenario=2)
+        self.check_rejected(self.good, ticks=101)
+        self.check_rejected(self.good.replace('TASKS_READY 5', 'TASKS_READY 4'))
+
+    def test_metrics_must_be_complete_unique_and_after_tasks(self):
+        self.check_rejected(self.good.replace('CHECKS 8\n', '', 1))
+        self.check_rejected(self.good.replace('CHECKS 8\n', 'CHECKS 8\nCHECKS 8\n', 1))
+        self.check_rejected('TICKS 100\n'+self.good.replace('TICKS 100\n', '', 1))
+
+    def test_failed_dependency_preflight_preserves_previous_outputs(self):
+        # Keep the isolated test directory under the workspace for inspection.
+        work = ROOT / '_build' / ('preflight-check-' + uuid.uuid4().hex)
+        case = work / 'scenario-1'
+        case.mkdir(parents=True)
+        names = ('result.json', 'uart.log', 'firmware.elf', 'firmware.map', 'moonbit.c', 'build.log')
+        before = {name: ('previous validated '+name).encode() for name in names}
+        for name, data in before.items():
+            (case/name).write_bytes(data)
+        env = dict(os.environ, MOON_HOME=str(work/'missing-sdk'), PYTHONDONTWRITEBYTECODE='1')
+        result = subprocess.run([sys.executable, '-B', str(ROOT/'scripts/rtos.py'), '--output', str(work)],
+                                cwd=ROOT, env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual({name: (case/name).read_bytes() for name in names}, before)
+
+
+if __name__ == '__main__':
+    unittest.main()
