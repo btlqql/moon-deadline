@@ -44,9 +44,12 @@ jobs:
           version: '1.0.0-rc1+3c0520448'
           core-version: '1.0.0-rc1+3c0520448'
       - name: Install Cortex-M3 compiler and emulator
-        run: sudo apt-get update -qq && sudo apt-get install -y gcc-arm-none-eabi qemu-system-arm
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi qemu-system-arm
       - name: Bundle the matching RC1 native core
-        run: moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a
+        run: |
+          moon_home=$(dirname "$(dirname "$(command -v moon)")")
+          moon -C "$moon_home/lib/core" bundle --target native --warn-list -a
+          echo "MOON_HOME=$moon_home" >> "$GITHUB_ENV"
       - name: Boot and verify five bare-metal scenarios
         run: |
           for scenario in 1 2 3 4 5; do
