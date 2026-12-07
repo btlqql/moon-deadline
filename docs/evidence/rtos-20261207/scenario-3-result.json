@@ -1,0 +1,59 @@
+{
+  "status": "passed",
+  "started_at_utc": "2026-12-07T16:05:47.921932+00:00",
+  "source_head": "46ac0cfffdf4bc27de2a5236f6021a4551f0fbd5",
+  "scenario": 3,
+  "ticks": 100,
+  "elf_sha256": "99ebe79f149ec8724449430a27dd9ee641b8cde0bed5cde33a963952fceac2a2",
+  "generated_c_sha256": "a91f2559b92b462c56ca6a57694e01f8367f4b5e80826a0085f5190c5454e5b3",
+  "gcc": "arm-none-eabi-gcc.exe (xPack GNU Arm Embedded GCC x86_64) 15.2.1 20251203",
+  "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+  "core_version": "1.0.0-rc1+3c0520448",
+  "qemu": "xPack QEMU emulator version 9.2.4",
+  "platform": "QEMU mps2-an385 Cortex-M3; not a physical board",
+  "source_sha256": {
+    "rtos/kernel.mbt": "a2146a1fb31ae7404f1c1778604d32fe749aecf7be88384747050e1aa8fd31e1",
+    "rtos/sync.mbt": "7fecb2e45eeddd9e27b54116ff96b973ae77374fa6308b75a847c06ff73b3587",
+    "rtos/queue.mbt": "ca54e40acb63158e284557d82a8889d8809daf699874fd1d64383c4ebaa4ee81",
+    "firmware/bridge.mbt": "783e0702f379495a0fcc85f645aa6957ba045fd7119775de56acc16ce9ef8fd0",
+    "firmware/application.mbt": "a919615a229c52d52970207edae2ab031273c72a8141c5d27a22dc3cbd92a1ed",
+    "firmware/moon.pkg": "4019bbfda08285c98c8cd3e65f6c339729f60ae19aa6032933d167afd0d21993",
+    "ports/cortex-m3/port.c": "bf25e733645637dfda8015f19a0c636ec38bfff65f62aef03ad5d29c8e567b70",
+    "ports/cortex-m3/runtime.c": "ddb7e3bcc85bfac4f9c535d6f8fb5368e54bf0a5de1ff965d2305ffd3691d83a",
+    "ports/cortex-m3/context.S": "653f21d710ae21ed5593e2b219092048198df1476f9ddc481e3870946883c54e",
+    "ports/cortex-m3/link.ld": "a366223aa9383ab2d7f99d5669ccab67d7d9f6e62c227eb8ecc746d94514e4e4",
+    "scripts/rtos.py": "32572e2b25aa8c6d6e582f0932581170f9964f6c5bcd632e34021b8619f309d7"
+  },
+  "toolchain_sha256": {
+    "lib/core/moon.mod": "2c00dd051194e0ac1113e3cf12f93e110dd28ae67cbc53d27aa035ceddcb1304",
+    "lib/core/_build/native/release/bundle/abort/abort.core": "aff976b6a25f182ca0adf1b4116fb53588dd60f6eefd34de29fc54b89a0df48b",
+    "lib/core/_build/native/release/bundle/builtin/builtin.core": "abe025942634bf2461dfd8f3c7187899720ad1a2bb8a6705e5baf6aeebda6f47",
+    "lib/core/_build/native/release/bundle/prelude/prelude.core": "21cb892d57559c10b7a71217db321c28ccd29696523ca7ce934ae087a387e764",
+    "include/moonbit.h": "36196f493a6457c381ea4d391f289216ffb8aa44032271c62e19e238b7e0ccea",
+    "include/moonbit_runtime.h": "b13838093287d9979f8fb29e6f4b4e9a1c56cacfc945a1e42f0d49c8fe292885",
+    "include/moonbit_simd.h": "4995faa31ac633768430bad1b7ea28699ab601e216fb357739a092cbea455022"
+  },
+  "qemu_command": [
+    "D:\\Codex\\tools\\rtos\\qemu-arm-xpack-v9.2.4-1\\xpack-qemu-arm-9.2.4-1\\bin\\qemu-system-arm.exe",
+    "-M",
+    "mps2-an385",
+    "-nographic",
+    "-semihosting",
+    "-icount",
+    "shift=10,align=off,sleep=off",
+    "-kernel",
+    "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rtos\\scenario-3\\firmware.elf"
+  ],
+  "exit_code": 0,
+  "wall_seconds": 0.055,
+  "expected_panic": null,
+  "reset_to_task_verified": true,
+  "boot_sequence": [
+    "MOONDEADLINE_BOOT",
+    "MOONBIT_INIT_OK",
+    "TASKS_READY 4",
+    "FIRST_TASK 1",
+    "TASK_ENTER 1"
+  ],
+  "finished_at_utc": "2026-12-07T16:05:48.649622+00:00"
+}

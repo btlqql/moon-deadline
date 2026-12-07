@@ -1,3 +1,5 @@
 _build/
 .git/
 scripts/_work/
+scripts/__pycache__/
+*.pyc

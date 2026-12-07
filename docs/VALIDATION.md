@@ -1,6 +1,14 @@
 # 运行验证记录
 
-验证日期：2026-11-06。平台：Windows 上的 QEMU MPS2 AN385 / Cortex-M3；本地无实体板。原始 UART、工具版本和 ELF SHA256 位于 [evidence/rtos-20261106/summary.json](evidence/rtos-20261106/summary.json) 及同目录。原始日志由实际执行结果收集，不由预期数值生成。
+本轮整改于 2026-12-07 开始，最终代码复验于北京时间 2026-12-08 完成；每例真实 UTC 时间见结果 JSON。平台为 Windows 上的 QEMU MPS2 AN385 / Cortex-M3。原始 UART、完整构建命令、工具版本、源码与 ELF SHA256 位于 [evidence/rtos-20261207/summary.json](evidence/rtos-20261207/summary.json) 及同目录。目录沿用本轮开始日期；原始日志由实际执行收集。
+
+验证代码基线为 `46ac0cfffdf4bc27de2a5236f6021a4551f0fbd5`，compiler 和 core 均为 `1.0.0-rc1+3c0520448`；版本检查不接受旧版工具链。
+
+## 失败复现与修复
+
+从提交基线 `8fbcd58d2e0612ab23407e36b65cba91e670832e` 独立导出源文件，执行原脚本，首先复现 RC1 已不存在的 `bundle/core.core` 输入错误。仅把 core 输入改为 RC1 的 `abort/builtin/prelude` 三包后，ARM 链接器报 `undefined reference to moonbit_runtime_init`，未生成可执行固件。两步的完整命令、退出码、源文件散列及原始输出见 [baseline-baseline.json](evidence/rtos-20261207/baseline-baseline.json)、[旧布局失败](evidence/rtos-20261207/baseline-build-failure.log) 和 [ARM 链接失败](evidence/rtos-20261207/baseline-arm-link-failure.log)。
+
+0.4.1 提供一次性的裸机 `moonbit_runtime_init(int,char**)`，适配分包 core 输入，随后重新生成 C、交叉链接 ELF 并启动 QEMU。不是把构建成功作为执行成功；所有正负例均检查从复位到实际任务入口的 UART 序列及任务身份。
 
 ## 裸机执行
 
@@ -13,18 +21,25 @@
 | 压力/寄存器 | 150010 | 150012 | 3 | RTOS_PASS，退出 0 |
 | 注入栈损坏 | — | — | — | PANIC 72，非零退出，预期拒绝 |
 | 注入启动后分配 | — | — | — | PANIC 81，非零退出，预期拒绝 |
+| 注入重复运行时初始化 | — | — | — | PANIC 88，非零退出，预期拒绝 |
 
 “任务断言”不含每次切换的栈范围/哨兵检查和结束时的场景、分配次数断言。五个正例均为 19 次启动分配、1,488 字节 arena 使用，启动后分配次数不变。这个数不含预留堆、固定任务栈、trace、C 数据和主栈。
 
 压力场景保留 4,096 条内部 trace，导出前 256 条；丢弃 295,933 条明确记录。150,012 是内核累计任务身份切换数，另有寄存器 canary 和完成标志核对，不声称导出了每次切换。150,010 ticks 对应配置的虚拟时钟推进，不能换成实体板性能或实际墙钟持续时间。
 
-本地工具：MoonBit compiler `v0.10.15+943464bfa`、xPack ARM GCC 15.2.1、xPack QEMU 9.2.4。Linux CI 使用同版 MoonBit、Ubuntu 的 ARM GCC/QEMU，工具实际版本另见其构建产物。
+本地工具为 MoonBit compiler `v1.0.0-rc1+3c0520448`、同版 core、xPack ARM GCC 15.2.1、xPack QEMU 9.2.4。三个负例均在真实进入任务后注入故障；重复初始化返回 `PANIC 88`，没有清空在用的内存状态。
+
+另将必需源码复制到不含 `.git` 的独立目录，实际重新编译并执行 QEMU 场景 1，退出 0 且 `RTOS_PASS`；结果记录 `source_head: null` 并保留源码散列。见 [源码包结果](evidence/rtos-20261207/source-archive-result.json)、[UART](evidence/rtos-20261207/source-archive-uart.log) 和 [构建命令](evidence/rtos-20261207/source-archive-build.log)。
 
 ## 宿主与公共验证
 
-本地 JS、Wasm、Wasm-GC 分别实际通过 16 条测试；全后端静态检查通过。Windows 缺少 MSVC，未把静态检查冒称宿主 native 执行。
+本轮指定 RC1 下，本地 JS、Wasm、Wasm-GC 分别完成 check/build 并实际通过 16 条测试；native 完成静态检查。48 组分析器独立参考模型通过。完整输出见 [host-validation.log](evidence/rtos-20261207/host-validation.log)。本地未执行宿主 native 测试。
 
-[公共验证 42244932557](https://github.com/btlqql/moon-deadline/actions/runs/42244932557) 对代码基线 `cab0269664190c9064eb93402f73b82550295531` 已完成且成功：JS/Wasm/Wasm-GC/native 各 16 条测试、48 组分析器独立参考模型，另一个独立 Linux 作业重新编译并运行 5 组 Cortex-M3 场景和 2 组故障注入。宿主 native 与 Cortex-M3 裸机执行分别记录。
+当前 CI 已改为同时固定 compiler/core `1.0.0-rc1+3c0520448`，包含四个宿主后端、5 个 QEMU 正例和 3 个负例，并上传 ELF、映射、构建命令和 UART。该配置的公共执行结果以对应 GitHub Actions 运行记录为准。
+
+## 历史验证
+
+保留 2026-11-06 的 [原始证据](evidence/rtos-20261106/summary.json)。当时使用 `0.10.15+943464bfa`；[公共验证 42244932557](https://github.com/btlqql/moon-deadline/actions/runs/42244932557) 对 `cab0269664190c9064eb93402f73b82550295531` 已成功，四后端各 16 条测试、48 组参考模型、5 组 QEMU 正例和 2 组负例。该历史成功只对应旧版 ABI，不能替代本轮指定 RC1 的复验。
 
 ## 验证覆盖与限制
 

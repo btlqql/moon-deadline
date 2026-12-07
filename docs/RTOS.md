@@ -4,16 +4,20 @@
 
 目标为 QEMU MPS2 AN385，Cortex-M3，Thumb，无宿主操作系统。FLASH 从 0 开始、RAM 从 0x20000000 开始，UART0 位于 0x40004000。布局由 `ports/cortex-m3/link.ld` 定义；不直接适用于 STM32 等不同外设映射的芯片。
 
-固定 MoonBit `0.10.15+943464bfa`，必须同时安装匹配 core 并 bundle native。脚本使用工具链提供的 `moonbit.h`、`moonbit_runtime.h` ABI；改变编译器后必须重新验证。ARM GCC、QEMU 放在 PATH，或指定 `ARM_GCC`、`QEMU_ARM`。`MOON_HOME` 指向工具链目录，Windows 本工作区放在 D 盘。
+固定 MoonBit **`1.0.0-rc1+3c0520448`**，必须同时安装完全相同版本的 core 并 bundle native；Python 需要 3.11+。脚本核对 `moonc -v` 和 core 的 `moon.mod` 版本，引用工具链提供的 ABI 头。ARM GCC、QEMU 放在 PATH，或指定 `ARM_GCC`、`QEMU_ARM`。`MOON_HOME` 指向工具链目录，Windows 默认 `D:/Codex/toolchains/moon-1.0.0-rc1`。
 
 ```sh
+moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a
 python scripts/rtos.py --scenario 3 --verbose
 python scripts/rtos.py --scenario 5 --output _build/reproduce
 python scripts/rtos.py --fault stack
 python scripts/rtos.py --fault allocation
+python scripts/rtos.py --fault initialization
 ```
 
 `--build-only` 只编译，不产生运行验证结论。执行参数为 `-M mps2-an385 -nographic -semihosting -icount shift=10,align=off,sleep=off`。UART 是目标外设输出；semihosting 仅用于验证进程退出。加速虚拟时间和主机墙钟时间不能当作 MCU 延迟指标。
+
+上述 bundle 命令采用 POSIX 环境变量写法，PowerShell 对应 `$env:MOON_HOME`。源码压缩包无需 `.git` 也可构建运行；版本记录的 `source_head` 为 null，仍记录全部源码散列。重现历史失败的独立脚本需要包含旧提交对象的 Git 克隆。
 
 ## 分层与执行
 
@@ -26,7 +30,9 @@ flowchart TB
   P --> A
 ```
 
-复位初始化数据/BSS，调用 MoonBit 全局初始化、建立固定资源和独立栈。SVC 进入首个 PSP 任务；SysTick 推进 tick、处理超时并触发 PendSV。PendSV 保存现场并询问 MoonBit 的 `pick()`，C 中没有另一份调度算法。任务返回后进入退出路径；无就绪业务任务时 idle 执行 WFI。
+复位初始化数据/BSS，调用 MoonBit 全局初始化、建立固定资源和独立栈。RC1 生成的 `moonbit_init()` 首先调用 `moonbit_runtime_init(0,0)`，由本端口建立一次 boot arena 初始化状态，再创建常驻 MoonBit 内核资源。SVC 进入首个 PSP 任务；SysTick 推进 tick、处理超时并触发 PendSV。PendSV 保存现场并询问 MoonBit 的 `pick()`，C 中没有另一份调度算法。任务返回后进入退出路径；无就绪业务任务时 idle 执行 WFI。
+
+UART 依次记录 `MOONDEADLINE_BOOT`、`MOONBIT_INIT_OK`、`TASKS_READY`、`FIRST_TASK`、`TASK_ENTER`。脚本检查完整顺序和首个选择任务与实际进入任务的身份一致，避免把只完成链接或只打印启动行视为核心流程通过。
 
 任务为特权 Thread 模式，IRQ mask 保护内核入口与引用计数访问；无权限隔离。端口 API 由任务调用，ISR 只允许 `give` / `send_isr` 等不阻塞通知，示例由 SysTick 投递。更高优先级外部 IRQ 驱动未验证。
 
@@ -49,7 +55,9 @@ flowchart TB
 
 ## 内存与错误
 
-初始化创建 19 个常驻对象，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
+初始化创建 19 个常驻对象，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。RC1 初始化入口拒绝非空宿主参数、初始化前分配、重复初始化及重复冻结，防止重置在用的 arena。分配长度先检查再对齐/移位，避免 ARM32 大尺寸回绕；引用计数采用官方上界与宏，并启用 `MOONBIT_RC_BOUND_CHECK=1`。未启用通用循环回收。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
+
+实际负例分别在任务开始后注入栈损坏、分配请求和重复 `moonbit_runtime_init(0,0)`，验证 `PANIC 72/81/88`。大尺寸溢出、非空宿主参数、重复冻结等额外保护为当前代码边界检查，本轮未单独注入这些故障。
 
 每任务槽 4 KiB 栈，底部 64 字节哨兵；切换时检查 PSP 与哨兵。trace 保存 4096 条，导出前 256 条，溢出计数单列；压力测试不是全量轨迹。`switch_count` 只在任务身份变化时增加；`TASK_RUNS` 是恢复次数，可能含恢复同一任务。
 

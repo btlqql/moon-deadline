@@ -1,0 +1,36 @@
+["C:\\Users\\ASUS\\AppData\\Local\\Programs\\Python\\Python313\\python.exe", "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\submitted-source\\scripts\\rtos.py", "--scenario", "1", "--build-only", "--output", "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline"]
+
+         --  -- 
+       /  //  / __--------_
+      /  //  /_/            \
+   ---      -                \ __
+  / X        /        ____   /   )
+  *_________/__/_____/______/ `--
+
+Oops, the compiler has encountered an unexpected situation.
+This is a bug in the compiler.
+
+A bug report containing the error description and relevant code would be
+greatly appreciated. You can submit the bug report here:
+
+  https://github.com/moonbitlang/moonbit-docs/issues/new?template=ice.md
+
+Error: D:\Codex\toolchains\moon-1.0.0-rc1\lib\core\_build\native\release\bundle\core.core not found
+
+Compiler args: "D:\\Codex\\toolchains\\moon-1.0.0-rc1\\bin\\moonc.exe" link-core "D:\\Codex\\toolchains\\moon-1.0.0-rc1\\lib\\core\\_build\\native\\release\\bundle\\abort\\abort.core" "D:\\Codex\\toolchains\\moon-1.0.0-rc1\\lib\\core\\_build\\native\\release\\bundle\\core.core" "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\rtos.core" "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\bare.core" -main btlqql/moon_deadline_firmware -o "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\moonbit.c" -target native -pkg-config-path "D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\submitted-source\\firmware\\moon.pkg"
+
+moonc version: v1.0.0-rc1+3c0520448
+Traceback (most recent call last):
+  File "D:\Codex\moonbit-hackathon-submission\november-2026\projects\moon-deadline\_build\rc1-baseline\submitted-source\scripts\rtos.py", line 66, in <module>
+    main()
+    ~~~~^^
+  File "D:\Codex\moonbit-hackathon-submission\november-2026\projects\moon-deadline\_build\rc1-baseline\submitted-source\scripts\rtos.py", line 40, in main
+    run([moonc, 'link-core', bundle/'abort/abort.core', bundle/'core.core', out/'rtos.core', out/'bare.core', '-main', 'btlqql/moon_deadline_firmware', '-o', generated, '-target', 'native', '-pkg-config-path', ROOT/'firmware/moon.pkg'])
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Codex\moonbit-hackathon-submission\november-2026\projects\moon-deadline\_build\rc1-baseline\submitted-source\scripts\rtos.py", line 16, in run
+    return subprocess.run([str(a) for a in args], check=True, cwd=ROOT, **kwargs)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ASUS\AppData\Local\Programs\Python\Python313\Lib\subprocess.py", line 577, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['D:\\Codex\\toolchains\\moon-1.0.0-rc1\\bin\\moonc.exe', 'link-core', 'D:\\Codex\\toolchains\\moon-1.0.0-rc1\\lib\\core\\_build\\native\\release\\bundle\\abort\\abort.core', 'D:\\Codex\\toolchains\\moon-1.0.0-rc1\\lib\\core\\_build\\native\\release\\bundle\\core.core', 'D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\rtos.core', 'D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\bare.core', '-main', 'btlqql/moon_deadline_firmware', '-o', 'D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\scenario-1\\moonbit.c', '-target', 'native', '-pkg-config-path', 'D:\\Codex\\moonbit-hackathon-submission\\november-2026\\projects\\moon-deadline\\_build\\rc1-baseline\\submitted-source\\firmware\\moon.pkg']' returned non-zero exit status 199.

@@ -1,0 +1,20 @@
+moon 0.1.20261126 (ccd306a 2026-11-26) D:\Codex\toolchains\moon-1.0.0-rc1\bin\moon.exe
+moonc v1.0.0-rc1+3c0520448 (2026-11-26) D:\Codex\toolchains\moon-1.0.0-rc1\bin\moonc.exe
+moonrun 0.1.20261126 (ccd306a 2026-11-26) D:\Codex\toolchains\moon-1.0.0-rc1\bin\moonrun.exe
+Finished. moon: no work to do
+Finished. moon: no work to do
+Artifacts:
+  btlqql/moon_deadline/cmd/main  js  D:\Codex\moonbit-hackathon-submission\november-2026\projects\moon-deadline\_build\js\debug\build\cmd\main\main.js
+Total tests: 16, passed: 16, failed: 0.
+Finished. moon: no work to do
+Finished. moon: no work to do
+Total tests: 16, passed: 16, failed: 0.
+Finished. moon: no work to do
+Finished. moon: no work to do
+Total tests: 16, passed: 16, failed: 0.
+Finished. moon: no work to do
+{
+  "status": "passed",
+  "seed": 20261031,
+  "priority_budget_and_named_regression_models": 48
+}

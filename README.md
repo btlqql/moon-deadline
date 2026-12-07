@@ -1,12 +1,21 @@
 # MoonDeadline RTOS
 
-MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，版本 0.4.0。
+MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.4.1。
 
 任务调度、等待/唤醒、传递式优先级继承、信号量和消息队列由 MoonBit 实现；C/Thumb 汇编负责复位、异常入口、独立任务栈及硬件寄存器访问。MoonBit 任务编译为 ARM ELF，在 **QEMU `mps2-an385` Cortex-M3** 上从复位入口运行。没有实体开发板验证。
 
 ## 运行裸机示例
 
-需要 Python 3、MoonBit `0.10.15+943464bfa` 及匹配 core、GNU Arm Embedded GCC、QEMU system-arm。工具加入 PATH；可通过 `ARM_GCC`、`QEMU_ARM` 指定完整程序路径，`MOON_HOME` 指向工具链目录。Windows 所有工具与构建输出均可放在 D 盘。
+需要 Python **3.11+**、MoonBit **`1.0.0-rc1+3c0520448`** 及完全相同版本的 core、GNU Arm Embedded GCC、QEMU system-arm。工具加入 PATH；可通过 `ARM_GCC`、`QEMU_ARM` 指定完整程序路径，`MOON_HOME` 指向工具链目录。Windows 默认工具链位于 `D:/Codex/toolchains/moon-1.0.0-rc1`；工具与输出均可放在 D 盘。
+
+先构建匹配的 native core。Windows PowerShell 可执行：
+
+```powershell
+$env:MOON_HOME = 'D:/Codex/toolchains/moon-1.0.0-rc1'
+& "$env:MOON_HOME/bin/moon.exe" -C "$env:MOON_HOME/lib/core" bundle --target native --warn-list -a
+```
+
+Linux 使用 `moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a`，再执行：
 
 ```sh
 python scripts/rtos.py --scenario 1
@@ -16,9 +25,12 @@ python scripts/rtos.py --scenario 4
 python scripts/rtos.py --scenario 5
 python scripts/rtos.py --fault stack
 python scripts/rtos.py --fault allocation
+python scripts/rtos.py --fault initialization
 ```
 
-脚本直接调用 MoonBit 原生后端生成 C，再交叉编译 Cortex-M3 ELF。每次生成 ELF、链接映射、UART 日志和含 SHA256 的工具版本记录，位于 `_build/rtos/`。正例要求退出码 0 和 `RTOS_PASS`；两个故障用例要求非零退出及指定错误码。`--verbose` 显示完整导出的轨迹。
+脚本先核对编译器与 core 精确版本，链接 RC1 的 `abort`、`builtin`、`prelude` 分包，交叉编译 Cortex-M3 ELF。每次保存 ELF、链接映射、完整构建命令、UART、工具版本、源码及工具链 SHA256，位于 `_build/rtos/`。检查 `MOONDEADLINE_BOOT → MOONBIT_INIT_OK → TASKS_READY → FIRST_TASK → TASK_ENTER` 的顺序及首任务身份；正例还须退出 0 并输出 `RTOS_PASS`，三个负例须非零退出并命中指定错误码。`--build-only` 仅构建，`--verbose` 显示完整导出轨迹。
+
+0.4.1 修复了指定 RC1 下的两层问题：旧 `core.core` 输入已失效，生成的 `moonbit_init()` 新调用 `moonbit_runtime_init(0,0)`。端口现在提供与受限 boot arena 配套的一次初始化，并拒绝重复初始化。原始失败命令与修复后执行结果均在 [本轮证据](docs/evidence/rtos-20261207/summary.json)；在包含历史对象的 Git 克隆中，可用 `python scripts/reproduce_rc1_failure.py` 从保留的 0.4.0 快照重现两层失败。普通固件构建支持下载的源码压缩包，不要求 Git 元数据。
 
 | 场景 | 已实现行为与检查 |
 |---|---|
@@ -27,14 +39,14 @@ python scripts/rtos.py --fault allocation
 | 3 采集处理流水线 | SysTick 通知采集任务，采集→处理→消费三条 MoonBit 任务，经两队列逐项验证 20 条整数消息 |
 | 4 超时竞争 | 同 tick 先超时再投递中断事件；检查令牌、满队列发送超时清理和消息保留 |
 | 5 压力 | 150,010 ticks，150,012 次任务身份切换，寄存器/栈检查通过，启动后分配次数不变 |
-| 故障注入 | 破坏栈底触发 `PANIC 72`；启动后分配触发 `PANIC 81`，均为预期拒绝 |
+| 故障注入 | 破坏栈底 `PANIC 72`；启动后分配 `PANIC 81`；任务运行后重复初始化 `PANIC 88`，均为预期拒绝 |
 
 完整复现见 [端口说明](docs/RTOS.md)，原始结果见 [验证记录](docs/VALIDATION.md)；公共结果见 [Actions](https://github.com/btlqql/moon-deadline/actions)。QEMU 加速虚拟时间不表示实体硬件性能。
 
 ## 复用核心
 
 ```sh
-moon add btlqql/moon_deadline@0.4.0
+moon add btlqql/moon_deadline@0.4.1
 ```
 
 在 `moon.pkg` 导入 `"btlqql/moon_deadline/rtos" @rt`。接口见 [rtos/pkg.generated.mbti](rtos/pkg.generated.mbti)。
