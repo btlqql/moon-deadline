@@ -6,13 +6,13 @@ pub fn assign_priorities(Array[Task]) -> Assignment? raise ModelError
 
 pub fn compare(Array[Task], Array[Task]) -> Array[TaskChange] raise ModelError
 
-pub fn edf_window(Array[Task], Int) -> DemandWitness? raise ModelError
+pub fn edf_window(Array[Task], Int32) -> DemandWitness? raise ModelError
 
 pub fn fixed_priority(Array[Task]) -> Array[Response] raise ModelError
 
-pub fn maximum_cost(Array[Task], Int) -> Int? raise ModelError
+pub fn maximum_cost(Array[Task], Int32) -> Int32? raise ModelError
 
-pub fn simulate(Array[Task], Int) -> Simulation raise ModelError
+pub fn simulate(Array[Task], Int32) -> Simulation raise ModelError
 
 // Errors
 pub(all) suberror ModelError {
@@ -22,12 +22,12 @@ pub(all) suberror ModelError {
 
 // Types and methods
 pub(all) struct Assignment {
-  order : Array[Int]
+  order : Array[Int32]
   tasks : Array[Task]
 }
 
 pub(all) struct DemandWitness {
-  interval : Int
+  interval : Int32
   demand : Int64
 }
 
@@ -40,16 +40,16 @@ pub(all) struct Response {
 
 pub(all) struct Simulation {
   ticks : Array[Tick]
-  missed_tasks : Array[Int]
+  missed_tasks : Array[Int32]
 }
 
 pub(all) struct Task {
   name : String
-  cost : Int
-  period : Int
-  deadline : Int
-  jitter : Int
-  blocking : Int
+  cost : Int32
+  period : Int32
+  deadline : Int32
+  jitter : Int32
+  blocking : Int32
 }
 
 pub(all) struct TaskChange {
@@ -63,8 +63,8 @@ pub(all) struct TaskChange {
 }
 
 pub(all) struct Tick {
-  time : Int
-  task : Int
+  time : Int32
+  task : Int32
 }
 
 // Type aliases

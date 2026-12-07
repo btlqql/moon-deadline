@@ -27,7 +27,7 @@ __attribute__((section(".vectors"))) const uintptr_t vectors[]={
 volatile uint32_t port_ticks;
 static uint32_t stacks[16][1024] __attribute__((aligned(8)));
 static uint32_t *saved[16];
-static int current=-1,started,checks,failures;
+static int current=-1,started,checks,failures,created_tasks;
 static uint32_t marks[16],runs[16],done_mask,boot_allocs;
 struct Trace {uint32_t tick,kind,task,value;};
 static struct Trace trace[4096];
@@ -54,7 +54,7 @@ static void stack_check(int id,uint32_t*sp){
  if(id<0||id>=16||sp<stacks[id]+16||sp>stacks[id]+1024)port_panic(71);
  for(int i=0;i<16;i++)if(stacks[id][i]!=0xcafe1234)port_panic(72);
 }
-uint32_t *port_first(void){current=rt_pick();if(current<0)port_panic(73);started=1;runs[current]++;record(1,current,0);return saved[current];}
+uint32_t *port_first(void){current=rt_pick();if(current<0)port_panic(73);pair("FIRST_TASK ",current);started=1;runs[current]++;record(1,current,0);return saved[current];}
 uint32_t *port_switch(uint32_t*sp){
  stack_check(current,sp);saved[current]=sp;
  current=rt_pick();if(current<0)port_panic(74);
@@ -96,14 +96,17 @@ int port_op(int code,int a,int b,int c){
  }
  return result;
 }
-static void task_entry(int id){rt_application(id);port_op(12,0,0,0);port_panic(76);}
+static void task_entry(int id){
+ uint32_t mask=irq_save();pair("TASK_ENTER ",id);irq_restore(mask);
+ rt_application(id);port_op(12,0,0,0);port_panic(76);
+}
 static void make_task(int id,int priority){
  for(int i=0;i<1024;i++)stacks[id][i]=0xcafe1234;
  uint32_t*sp=stacks[id]+1024;
  *--sp=0x01000000;*--sp=(uint32_t)(uintptr_t)task_entry & ~1u;
  *--sp=0;*--sp=0;*--sp=0;*--sp=0;*--sp=0;*--sp=(uint32_t)id;
  for(int i=0;i<8;i++)*--sp=0;
- saved[id]=sp;if(rt_create(id,priority)!=0)port_panic(77);
+ saved[id]=sp;if(rt_create(id,priority)!=0)port_panic(77);created_tasks++;
 }
 static void finish(void){
  uint32_t expected=SCENARIO==1?30:SCENARIO==4?6:14;
@@ -133,6 +136,9 @@ void SysTick_Handler(void){
 #ifdef INJECT_ALLOCATION_FAULT
  if(port_ticks==2){extern void *malloc(size_t);volatile void*p=malloc(16);(void)p;}
 #endif
+#ifdef INJECT_INITIALIZATION_FAULT
+ if(port_ticks==2){extern void moonbit_runtime_init(int,char**);moonbit_runtime_init(0,0);}
+#endif
  rt_tick();record(4,current,0);
  if(SCENARIO==3&&port_ticks<=40&&port_ticks%2==0)rt_give(0);
  if(SCENARIO==4&&port_ticks==3)rt_give(0);
@@ -146,12 +152,14 @@ void Reset_Handler(void){
  for(uint32_t*d=&_sbss;d<&_ebss;)*d++=0;
  *(volatile uint32_t*)0x40004008=1;say("MOONDEADLINE_BOOT\n");
  moonbit_init();
+ say("MOONBIT_INIT_OK\n");
  if(rt_sem_create(0,0,1)!=0||rt_mutex_create(0)!=0||rt_queue_create(0,SCENARIO==4?1:4)!=0||rt_queue_create(1,4)!=0)port_panic(78);
  make_task(0,31);
  if(SCENARIO==1){make_task(1,10);make_task(2,1);make_task(3,10);make_task(4,10);}
  else if(SCENARIO==2){make_task(1,10);make_task(2,5);make_task(3,1);}
  else if(SCENARIO==4){make_task(1,1);make_task(2,2);}
  else {make_task(1,SCENARIO==5?5:2);make_task(2,SCENARIO==5?5:4);make_task(3,SCENARIO==5?5:6);}
+ pair("TASKS_READY ",created_tasks);
  boot_allocs=runtime_allocations();runtime_freeze();
  *(volatile uint32_t*)0xe000ed20=0xffff0000;
  *(volatile uint32_t*)0xe000e014=249999; // QEMU MPS2 25 MHz, nominal 100 Hz.
