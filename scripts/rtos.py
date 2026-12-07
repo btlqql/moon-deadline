@@ -76,7 +76,14 @@ def main():
     run([gcc, '-mcpu=cortex-m3', '-mthumb', '-Os', '-ffreestanding', '-fno-builtin', '-fwrapv', '-fno-strict-aliasing', '-ffunction-sections', '-fdata-sections', '-DMOONBIT_NATIVE_NO_SYS_HEADER', '-DMOONBIT_RC_BOUND_CHECK=1', '-DMOONBIT_TRIAL_DELETION=0', *fault_flags, f'-DSCENARIO={a.scenario}', f'-DRUN_TICKS={ticks}', '-I', home/'include', '-nostdlib', '-Wl,--gc-sections', '-Wl,-Map='+str(out/'firmware.map'), '-T', port/'link.ld', port/'port.c', port/'runtime.c', port/'context.S', generated, '-lgcc', '-o', elf])
     digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     sources = [*kernel_sources, ROOT/'firmware/bridge.mbt', ROOT/'firmware/application.mbt', ROOT/'firmware/moon.pkg', *(port/name for name in ('port.c','runtime.c','context.S','link.ld')), Path(__file__).resolve()]
-    manifest = {'status':'built', 'started_at_utc':started_at, 'source_head':run(['git','rev-parse','HEAD'],capture_output=True).stdout.strip(), 'scenario':a.scenario, 'ticks':ticks, 'elf_sha256':digest(elf), 'generated_c_sha256':digest(generated), 'gcc':run([gcc,'--version'],capture_output=True).stdout.splitlines()[0], 'moonc':compiler, 'core_version':core_version, 'qemu':run([qemu,'--version'],capture_output=True).stdout.splitlines()[0], 'platform':'QEMU mps2-an385 Cortex-M3; not a physical board',
+    source_head = None
+    if (ROOT/'.git').exists() and shutil.which('git'):
+        # Downloaded source archives have no repository. Source hashes still
+        # identify their inputs; never borrow an unrelated parent repository.
+        revision = subprocess.run(['git','rev-parse','HEAD'], cwd=ROOT, capture_output=True, text=True)
+        if revision.returncode == 0:
+            source_head = revision.stdout.strip()
+    manifest = {'status':'built', 'started_at_utc':started_at, 'source_head':source_head, 'scenario':a.scenario, 'ticks':ticks, 'elf_sha256':digest(elf), 'generated_c_sha256':digest(generated), 'gcc':run([gcc,'--version'],capture_output=True).stdout.splitlines()[0], 'moonc':compiler, 'core_version':core_version, 'qemu':run([qemu,'--version'],capture_output=True).stdout.splitlines()[0], 'platform':'QEMU mps2-an385 Cortex-M3; not a physical board',
                 'source_sha256':{str(path.relative_to(ROOT)).replace('\\','/'):digest(path) for path in sources},
                 'toolchain_sha256':{str(path.relative_to(home)).replace('\\','/'):digest(path) for path in [core_mod,*core_inputs,*(home/'include'/name for name in ('moonbit.h','moonbit_runtime.h','moonbit_simd.h'))]}}
     (out/'result.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
