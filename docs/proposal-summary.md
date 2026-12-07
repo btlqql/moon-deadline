@@ -1,36 +1,25 @@
 # MoonDeadline RTOS 一页项目说明
 
-**面向 Cortex-M3 的 MoonBit 有界抢占式实时内核｜0.4.0｜Apache-2.0｜GitHub：btlqql**
+**0.4.1 · 指定 MoonBit RC1 的 Cortex-M3 启动修订**
 
-## 需求与交付
+参赛账号为 `btlqql`。MoonDeadline 用 MoonBit 实现固定资源的抢占调度、优先级继承、信号量和有界消息队列，面向嵌入式教学和裸机端口验证。Cortex-M3 端口通过 PSP 独立栈、SysTick、SVC 与 PendSV 执行实际 MoonBit 任务。 [项目仓库](https://github.com/btlqql/moon-deadline)
 
-为 MoonBit 嵌入式任务原型提供实际执行、定时抢占、阻塞恢复和同步通信。针对旧作品仅做离线分析的初审意见，本轮增加可运行 RTOS 核心、Cortex-M3 端口和实际 MoonBit 任务体，在 QEMU MPS2 AN385 从 ARM ELF 复位入口运行。
+### 本轮修订与已有能力
 
-## 已完成机制
+2026-12-04 终审指出指定 MoonBit 1.0.0-rc1 上固件无法链接，复位到任务流程无法运行。本轮在 RC1 重现旧单体 `core.core` 输入缺失，并在适配分包布局后重现 ARM 链接器缺少 `moonbit_runtime_init`。修订为匹配 RC1 的 core 输入、一次性运行时初始化、初始化状态及分配边界检查，并记录复位、全局初始化、任务创建、首任务和任务进入的顺序证据。调度和同步通信属于 0.4.0 已有能力。 [构建脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/rtos.py) · [受限运行时](https://github.com/btlqql/moon-deadline/blob/main/ports/cortex-m3/runtime.c)
 
-MoonBit 实现优先级调度、同级轮转、任务延时/退出、有界信号量、传递式优先级继承互斥锁、有界 FIFO 消息及 ISR 通知。C/Thumb 负责启动、独立 PSP 栈、SVC/PendSV 上下文切换、SysTick 时钟和 UART。16 任务槽、32 级优先级、8 信号量/8 锁、4 队列×最多 16 个整数；运行期禁止分配。
+### 已执行结果
 
-## 场景与实际验证
+compiler 与 core 均使用 `1.0.0-rc1+3c0520448`。QEMU MPS2 AN385 五组正例均从复位进入任务后完成，覆盖抢占轮转、锁继承、20 条消息流水线、超时与 ISR 竞争，以及 150,010 tick 和 150,012 次任务身份切换的压力场景。三组实际故障注入分别触发栈损坏 `PANIC 72`、运行期分配 `PANIC 81`、重复初始化 `PANIC 88`，均按预期拒绝。每例保留构建命令、UART、源码与 ELF 哈希。 [本轮验证](https://github.com/btlqql/moon-deadline/blob/main/docs/VALIDATION.md)
 
-五组目标架构运行：不主动让出的忙任务被抢占/轮转；三任务优先级反转恢复；中断唤醒的采集→处理→消费流水线；队列与信号量超时竞争；150,012 次任务身份切换压力。两个故障注入确认栈损坏和启动后分配被拒绝。各正例有 UART、退出码、工具版本和 ELF 哈希；16 条 MoonBit 测试覆盖四后端，公共 CI 独立运行裸机用例。
+### 复现与范围
 
-## 差异与边界
-
-对照一多 OS 的 Wasm/WASI 组件运行时，本项目交付固定 Cortex-M3 异常执行与有界同步通信；不宣称首个 OS 或保证所有参赛作品无重复。原仓库保留旧历史与分析 API，按同一项目实质更新，真实提交总数已超过 10。
-
-**没有实体开发板验证**；QEMU 虚拟时间不代表板上性能。没有通用动态堆、驱动/网络、MPU、WCET 证明或生产部署。适用于教学、原型与端口验证；完整限制、来源和证据列于仓库。
-
-## 复现与链接
+准备 Python 3.11+、指定 RC1 compiler 与匹配 core、GNU ARM GCC、QEMU，设置工具路径后运行。
 
 ```sh
+python scripts/rtos.py --scenario 1 --verbose
 python scripts/rtos.py --scenario 3
-python scripts/rtos.py --scenario 5
+python scripts/rtos.py --fault initialization
 ```
 
-需要 README 指定的 MoonBit/core、ARM GCC、QEMU 与 Python。MoonCakes 安装：`moon add btlqql/moon_deadline@0.4.0`；导入 `btlqql/moon_deadline/rtos`。
-
-- GitHub：[https://github.com/btlqql/moon-deadline](https://github.com/btlqql/moon-deadline)
-- MoonCakes：[https://mooncakes.io/docs/btlqql/moon_deadline@0.4.0](https://mooncakes.io/docs/btlqql/moon_deadline@0.4.0)
-- 完整申报书：[proposal.md](proposal.md)；运行证据：[VALIDATION.md](VALIDATION.md)
-
-公开发布不代表报名表已更新或审核已通过。日期：2026-11-06。
+固定容量为 16 个任务槽、32 级优先级、8 信号量、8 互斥锁和 4 队列。验证平台为 QEMU Cortex-M3，资源在启动创建。实体硬件、驱动、中断延迟和 WCET 属于当前验证范围之外。项目沿用同一仓库历史，代码采用 Apache-2.0，源码中记录官方 ABI、ARM 工具链、libgcc、QEMU 及 AI 辅助开发的来源。 [完整端口范围](https://github.com/btlqql/moon-deadline/blob/main/docs/RTOS.md) · [许可与来源](https://github.com/btlqql/moon-deadline/blob/main/THIRD_PARTY.md)

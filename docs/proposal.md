@@ -1,98 +1,121 @@
-# MoonDeadline RTOS 项目申报书
+# MoonDeadline RTOS 完整项目申报书
 
-**项目名称：MoonDeadline RTOS——面向 Cortex-M3 的 MoonBit 有界抢占式实时内核**
+**0.4.1 · MoonBit 1.0.0-rc1 的 Cortex-M3 裸机启动与任务执行修订**
 
-版本：0.4.0；本轮更新日期：2026-11-06；GitHub：btlqql；主要语言：MoonBit；许可证：Apache-2.0。参赛身份沿用本人原报名信息。
+| 项目 | 内容 |
+| --- | --- |
+| 参赛账号 | `btlqql` |
+| 项目仓库 | [btlqql/moon-deadline](https://github.com/btlqql/moon-deadline) |
+| 申报修订版 | `0.4.1` |
+| 上一交付版 | `0.4.0`，代码基线 `8fbcd58` |
+| 本地证据对应代码 | `46ac0cfffdf4bc27de2a5236f6021a4551f0fbd5`，产物与源码哈希见运行记录 |
+| 目标工具链 | MoonBit compiler 与 core 均为 `1.0.0-rc1+3c0520448` |
+| 执行平台 | QEMU `mps2-an385` 模拟的单核 Cortex-M3 |
+| 交付内容 | MoonBit RTOS 核心、任务固件、C/Thumb 端口、构建脚本与可核查运行证据 |
+| 开源许可 | Apache-2.0 |
 
-- 项目仓库：[https://github.com/btlqql/moon-deadline](https://github.com/btlqql/moon-deadline)
-- 公共模块：[https://mooncakes.io/docs/btlqql/moon_deadline@0.4.0](https://mooncakes.io/docs/btlqql/moon_deadline@0.4.0)
-- 一页说明：[proposal-summary.md](proposal-summary.md)
+## 一、项目用途与使用流程
 
-## 一、项目摘要
+MoonDeadline 面向嵌入式教学、MoonBit 裸机端口验证和有界任务原型。开发者需要同时验证周期中断、任务抢占、上下文恢复、资源同步和消息传递。例如，采集任务等待定时通知，将采集值通过队列交给处理任务，再由消费任务核对顺序。任务的等待会改变就绪集合，持锁任务需要按锁等待者的优先级运行，这些语义由 MoonBit 核心提供。 [RTOS 核心](https://github.com/btlqql/moon-deadline/tree/main/rtos) · [MoonBit 任务体](https://github.com/btlqql/moon-deadline/blob/main/firmware/application.mbt)
 
-MoonDeadline RTOS 以 MoonBit 实现固定容量的实时任务调度与同步通信核心，提供 Cortex-M3 裸机执行端口。任务从独立 PSP 栈运行，SysTick 驱动时钟与超时，PendSV 保存并恢复任务现场；内核支持固定优先级抢占、同优先级轮转、延时等待、信号量、带传递式优先级继承的互斥锁，以及有界消息队列。
+项目提供从 MoonBit 源码生成 C、交叉链接 ARM ELF、由 QEMU 复位入口执行、输出 UART 断言及收集产物哈希的完整流程。参赛者和复核者可以运行同一组命令，追踪从运行时初始化到首个任务、抢占轮转、同步通信和结束检查的每个阶段。核心包还可在宿主后端单独调用，用于检查状态转移。 [构建执行脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/rtos.py) · [端口接口说明](https://github.com/btlqql/moon-deadline/blob/main/docs/RTOS.md)
 
-本次更新针对初审提出的“旧作品限于离线分析，缺少 RTOS 执行系统 MVP”进行了实质修改。除可复用核心包外，已完成 MoonBit 实际任务体、ARM ELF 固件、平台胶水、五组裸机运行场景、两组故障注入、复现脚本与公共 CI。程序在 QEMU `mps2-an385` 模拟的 Cortex-M3 上从复位入口执行，**没有实体开发板测试**。
+## 二、终审意见与本轮修订
 
-## 二、需求与实际使用场景
+2026-12-04 的终审意见指出“申报的 Cortex-M3 固件在指定的 MoonBit 1.0.0-rc1 上无法链接，目标设备不能运行从复位到任务执行的核心流程。”
 
-MoonBit 嵌入式原型需要同时解决任务执行、定时抢占、阻塞恢复和共享资源通信。单独给出调度公式或在主机循环中切换任务编号，不能证明目标架构的栈和寄存器现场得到正确恢复。本项目将可测试的 MoonBit 语义核心与明确平台的异常执行路径连接，供嵌入式教学、任务原型和端口验证复用。
+0.4.0 已交付调度、同步、队列和 Cortex-M3 端口，其历史验证使用 `0.10.15+943464bfa`。本轮在评审指定的 RC1 上从构建链重新核查，识别出 core 输入布局及运行时初始化 ABI 两个依赖点。现有 RTOS 算法属于沿用的基线，本轮工作围绕 RC1 的链接、初始化顺序和复位到任务的可核查执行。 [0.4.0 历史说明](https://github.com/btlqql/moon-deadline/tree/8fbcd58) · [当前修订源码](https://github.com/btlqql/moon-deadline)
 
-已交付场景包括：周期中断唤醒采集任务，经队列将整数消息交给处理和消费任务；高、中、低优先级任务争用资源时，通过优先级继承使持锁任务及时获得 CPU；多个持续计算任务轮转时，短延时高优先级任务准时于指定 tick 恢复；队列满、接收超时和中断事件同 tick 到达时，保持消息与令牌不丢失、不重复消费。
+| 核查步骤 | 观察及修订 |
+| --- | --- |
+| 原脚本配 RC1 | 旧链接输入引用单体 `core.core`，RC1 的分包 bundle 无此文件，构建在生成目标 C 前中止 |
+| 适配 core 输入后 | ARM 链接器进一步报告缺少 `moonbit_runtime_init`，表明新的全局初始化入口需要端口 ABI 支持 |
+| 调整链接输入 | 使用匹配 RC1 的 `abort/abort.core`、`builtin/builtin.core`、`prelude/prelude.core` 与接口文件 |
+| 适配初始化 | 有界运行时提供一次性 `moonbit_runtime_init`，在启动分配与资源建立前进入已初始化状态 |
+| 加强核查 | 固定编译器与 core 版本，记录完整构建命令、源文件和 ABI 头哈希，并检查复位到任务的 UART 标记顺序 |
 
-采集源为定时中断和合成整数数据，尚无真实传感器、外部驱动或生产用户使用记录。项目实用范围是可复现的软件与目标架构执行原型，不以合成案例代表工业部署。
+故障复现脚本从提交 `8fbcd58` 导出独立快照，先记录原脚本失败，再仅调整 core 输入复现 ARM 初始化符号失败。相应命令和日志保存在本轮证据目录，可沿相同步骤核查两个故障点。 [故障复现脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/reproduce_rc1_failure.py) · [原始失败记录](https://github.com/btlqql/moon-deadline/blob/main/docs/evidence/rtos-20261207/baseline-baseline.json)
 
-## 三、完整处理链与功能范围
+固件构建也可从发行源码归档运行。没有 Git 元数据时，构建记录保留源码和产物的哈希，提交字段为空。源码归档已单独复跑首个 QEMU 场景。 [构建脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/rtos.py)
 
-处理链：MoonBit 内核及任务源码 → 原生后端生成 C → ARM GCC 交叉编译 → Cortex-M3 ELF → QEMU 复位入口 → SVC 启动任务 → SysTick/PendSV 抢占与恢复 → UART 输出断言和运行记录 → 脚本核查退出状态与证据。
+启动分配器先检查初始化状态、请求尺寸与 arena 容量，再按 8 字节对齐。冻结后拒绝分配，一次性初始化也拒绝重复调用。引用计数路径使用 RC1 官方头文件中的边界和辅助操作。上述限制与本项目常驻对象模型对应。 [受限运行时](https://github.com/btlqql/moon-deadline/blob/main/ports/cortex-m3/runtime.c)
 
-| 组件 | 已实现能力 | 源码 |
-|---|---|---|
-| 任务与调度 | 就绪/运行/阻塞/退出、固定优先级抢占、同级轮转、idle、延时唤醒 | `rtos/kernel.mbt` |
-| 同步 | 有界信号量、非递归互斥锁、传递式优先级继承、等待环拒绝、超时/退出后撤销继承 | `rtos/sync.mbt` |
-| 通信 | FIFO 整数消息、阻塞发送/接收、背压、超时移除、非阻塞 ISR 发送 | `rtos/queue.mbt` |
-| 实际任务体 | 抢占验证、资源竞争、采集处理消费流水线和压力任务 | `firmware/application.mbt` |
-| 硬件端口 | 复位、向量表、PSP 独立栈、SVC/PendSV、SysTick、UART、临界区 | `ports/cortex-m3/` |
-| 受限内存适配 | 启动 arena、常驻资源、调度启动后禁止分配/释放 | `ports/cortex-m3/runtime.c` |
-| 复现与验证 | 构建、运行、故障注入、UART/ELF 哈希证据收集与公共 CI | `scripts/rtos.py`、`scripts/report_rtos.py` |
+## 三、执行架构与分层责任
 
-固定容量为 16 任务槽、32 级优先级、8 信号量、8 互斥锁、4 队列，每队列最多 16 个 32 位整数。示例根据场景启用 3–5 个任务，含 idle。数字越小优先级越高。timeout=-1 为无限等待，0 为轮询，正数为相对 tick；最大等待及单次时间推进为 1,000,000 tick。
+| 层次 | 已实现职责 |
+| --- | --- |
+| MoonBit 核心 | 固定容量任务表、优先级选择、等待与唤醒、传递式优先级继承、信号量和整数队列 |
+| MoonBit 应用 | 忙任务、高优先级延时任务、锁竞争任务，以及采集—处理—消费任务体 |
+| Cortex-M3 端口 | 复位向量、数据与 BSS 初始化、SVC 启动、PSP 栈、PendSV 保存恢复、SysTick 和 UART |
+| 受限 ABI 适配 | 启动 arena、常驻资源的数组及引用计数、初始化状态与冻结检查 |
+| Python 验证 | 版本校验、编译与链接、QEMU 启动、正负例状态判定、日志和哈希证据 |
 
-## 四、技术深度与关键工程处理
+复位处理器初始化数据区后调用编译器生成的 `moonbit_init()`，进入 RC1 运行时初始化及 MoonBit 全局初始化。随后建立同步对象和任务栈，冻结分配器，配置 SysTick，再由 SVC 恢复首个任务。PendSV 保存 R4–R11 和 PSP，并调用 MoonBit 的调度选择结果恢复任务。异常入口、地址映射与寄存器访问由 C/Thumb 端口实现。 [复位与异常端口](https://github.com/btlqql/moon-deadline/tree/main/ports/cortex-m3) · [MoonBit FFI 文档](https://docs.moonbitlang.com/en/latest/language/ffi.html)
 
-**真实抢占与上下文恢复。** Cortex-M3 硬件保存异常帧，PendSV 保存 R4–R11 和 PSP，再调用 MoonBit 选择下一任务；C 中没有另一套调度算法。三个忙任务不主动调用 yield，仍能被定时中断轮转。寄存器 canary、独立栈范围及底部哨兵用于检查上下文恢复。
+新增 UART 阶段标记依次为 `MOONDEADLINE_BOOT`、`MOONBIT_INIT_OK`、`TASKS_READY`、`FIRST_TASK`、`TASK_ENTER`。运行脚本要求这些阶段按顺序出现。正常例还要求退出码 0、唯一的 `RTOS_PASS` 及正常结束状态，故障例要求指定 PANIC、非零退出和 guard 拒绝。编译结果、目标执行和故障拒绝各自保留状态。 [启动核查脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/rtos.py)
 
-**传递式优先级继承。** 锁等待者的有效优先级传播给持有者，最长按固定 16 任务容量求有界固定点；支持嵌套资源导致的继承链。超时、解锁和任务退出后重新计算，防止遗留提升。非递归锁拒绝自身获取及循环等待；拥有者退出时将锁移交给等待者。
+## 四、沿用的 RTOS 核心能力
 
-**通信与竞争语义。** 队列接收腾出位置时，将一个阻塞发送者的保留消息恰好补入一次。发送超时或任务退出后不残留待发消息。中断通知为非阻塞操作；同 SysTick 先处理超时、再投递事件，已超时等待者不吞掉新消息或令牌。所有内核入口通过 IRQ mask 串行化。
+固定资源包括 16 个任务槽、32 级优先级、8 个信号量、8 个非递归互斥锁、4 个队列，每队列最多保存 16 个 32 位整数。优先级数字越小越高，同级就绪任务按就绪序号轮转。超时参数 `-1` 表示持续等待，`0` 表示轮询，正数为相对 tick。单次时间推进和最大等待为 1,000,000 tick。 [内核接口](https://github.com/btlqql/moon-deadline/blob/main/rtos/pkg.generated.mbti)
 
-**时钟回绕与内存约束。** tick 采用 32 位回绕语义、Int64 计算，超时在半回绕范围内判定。内核资源只在启动时创建并保持常驻，运行阶段不使用可增长集合、临时字符串、闭包或其他堆对象；分配路径在冻结后显式拒绝。该适配器支持本项目任务子集，不是通用 MoonBit 运行时。
+**锁与等待。** 高优先级任务等待锁时，其有效优先级可沿持锁等待链传递。计算受固定任务容量约束，超时、解锁和退出后重算。非递归锁拒绝自身重复获取及锁等待环，持有者退出时进行锁移交。 [同步源码](https://github.com/btlqql/moon-deadline/blob/main/rtos/sync.mbt)
 
-## 五、差异化、独立工作与来源
+**队列与中断通知。** 阻塞发送者保留一个待发值，接收腾出空间后补入一次。发送超时与任务退出会清理等待。示例 SysTick 按先推进时钟和超时、后投递事件的顺序处理，ISR 提供非阻塞通知。 [队列源码](https://github.com/btlqql/moon-deadline/blob/main/rtos/queue.mbt)
 
-本轮对照了 [MoonBit OS 提案](https://github.com/moonbitlang/core/issues/3322) 及其指向的 [一多 OS 当前说明](https://github.com/liaoran123/yiduo/blob/main/README.md)。后者当前侧重 Wasm/WASI、WIT 组件组合与运行时编排。本项目交付 Cortex-M3 裸机异常执行、有界固定资源、优先级继承和 ISR 消息，不宣称首个 MoonBit OS，也不以历史提案代替对方当前状态。
+**时间与内存。** tick 采用 32 位回绕语义和 Int64 算术。资源在启动阶段创建并保持常驻。每个任务槽预留 4 KiB 栈，16 槽合计 64 KiB，启动 arena 预留 64 KiB，验证 trace 另占 64 KiB。栈范围、底部哨兵与寄存器 canary 为执行检查提供证据。 [端口与内存口径](https://github.com/btlqql/moon-deadline/blob/main/docs/RTOS.md)
 
-与作业车间排程 moonbitJobShop、网络演算 moon-netcalculus 的对象与运行模型不同。调度、锁继承和环形队列本身是成熟方法；本项目独立价值是 MoonBit 核心与目标架构执行端口、明确内存约束和可复查的行为证据。没有复制或包装 FreeRTOS 内核。公开检索不能保证覆盖所有参赛作品，因此不作“绝无重复”承诺。完整对照见 [ECOSYSTEM.md](ECOSYSTEM.md)。
+## 五、RC1 验证与证据判读
 
-项目采用 AI 辅助开发；算法与硬件机制按公开定义独立实现，工具链、官方 ABI 头、QEMU 和 libgcc 归属见 [THIRD_PARTY.md](../THIRD_PARTY.md)。编译器生成 C 不计为原创算法行数。
+本轮复跑使用 MoonBit compiler/core `1.0.0-rc1+3c0520448`、xPack ARM GCC `15.2.1`、xPack QEMU `9.2.4`。五组正例和三组故障注入均实际由 QEMU 从 ELF 复位入口执行，八例的 `reset_to_task_verified` 均为 `true`。正例退出码均为 0，并输出唯一的 `RTOS_PASS`。 [本轮验证材料入口](https://github.com/btlqql/moon-deadline/blob/main/docs/VALIDATION.md)
 
-## 六、可复现运行结果
+| RC1 目标架构场景 | tick | 任务身份切换 | 任务断言 | 结果 |
+| --- | ---: | ---: | ---: | --- |
+| 抢占、同级轮转与寄存器 | 100 | 46 | 8 | 通过 |
+| 优先级反转与锁继承 | 100 | 10 | 8 | 通过 |
+| 三任务、两队列、20 条消息 | 100 | 84 | 140 | 通过 |
+| 超时与 ISR 通知竞争 | 100 | 11 | 9 | 通过 |
+| 压力与寄存器 | 150,010 | 150,012 | 3 | 通过 |
+| 注入栈损坏 | 进入任务后注入 | — | — | `PANIC 72`，退出码 1，预期拒绝 |
+| 注入运行期分配 | 进入任务后注入 | — | — | `PANIC 81`，退出码 1，预期拒绝 |
+| 注入重复初始化 | 进入任务后注入 | — | — | `PANIC 88`，退出码 1，预期拒绝 |
+
+运行记录同时保存源文件 SHA-256、生成 C 的 SHA-256、ELF 的 SHA-256、实际 core 输入和官方 ABI 头的哈希，以及所执行 QEMU 命令。复核者能够把本次执行与具体源码、工具链和产物关联。原始 `build.log` 保存实际编译命令，`uart.log` 保存目标输出，`result.json` 保存状态和哈希。使用 `--build-only` 时结果为构建完成，启动与任务状态由实际运行后填写。 [八例汇总清单](https://github.com/btlqql/moon-deadline/blob/main/docs/evidence/rtos-20261207/summary.json)
+
+五组正例均为 19 次启动分配、1,488 字节 arena 使用，结束时分配次数保持启动值。1,488 字节对应 arena 使用量，总 RAM 还包括栈、arena 预留、trace 和端口数据。压力场景保留 4,096 条内部轨迹，导出前 256 条，累计丢弃 295,933 条。150,012 次身份切换来自内核计数器。QEMU 加速的虚拟 tick 描述目标执行顺序，实体硬件的中断延迟和最坏执行时间需要相应硬件上的测量。 [本轮原始结果与 UART](https://github.com/btlqql/moon-deadline/tree/main/docs/evidence/rtos-20261207)
+
+指定 RC1 的本地 JS、Wasm 与 Wasm GC 各执行 16 条 MoonBit 测试，其检查和构建均通过。Native 完成静态检查。独立 Python 参考模型另外核对 48 组离线分析输入。本轮负例增加重复初始化，直接验证 RC1 适配中一次性初始化约束。 [独立参考脚本](https://github.com/btlqql/moon-deadline/blob/main/scripts/verify.py)
+
+## 六、生态对照、来源与贡献范围
+
+MoonDeadline 的独立工作为 MoonBit 固定资源内核与 Cortex-M3 异常执行端口、受限运行时及可复算场景的组合。固定优先级调度、优先级继承、环形队列和 Cortex-M 异常切换采用成熟方法。RC1 修订增加了匹配工具链的输入校验、初始化适配和复位到任务的阶段证据。 [来源与 AI 辅助说明](https://github.com/btlqql/moon-deadline/blob/main/THIRD_PARTY.md)
+
+一多 OS 当前 README 描述 Native/Wasm 双模、WASI 与 WIT 组件接口，以及组件编排和统一硬件抽象层。MoonDeadline 本版明确交付 MPS2 AN385 的 ARM ELF、PSP 任务栈和 SysTick/PendSV 路径。公开对照用于说明输入和执行责任，重复性判断范围以可访问项目资料为限。 [一多 OS](https://github.com/liaoran123/yiduo) · [MoonBit OS 提案](https://github.com/moonbitlang/core/issues/3322)
+
+项目源码采用 Apache-2.0。构建使用 MoonBit 官方 compiler、core 与 ABI 头，以及 GNU ARM GCC、libgcc 和 QEMU。工具及生成 C 按各自来源和适用许可记录。QEMU 官方文档将 `mps2-an385` 定义为 Cortex-M3 的 AN385 模拟平台。 [项目许可证](https://github.com/btlqql/moon-deadline/blob/main/LICENSE) · [QEMU 平台文档](https://www.qemu.org/docs/master/system/arm/mps2.html)
+
+## 七、复现步骤与评委演示
+
+准备 Python 3.11 或更新版本、指定 RC1 compiler 与匹配 core、GNU ARM GCC 和 QEMU system-arm。工具置于 PATH，或用 `ARM_GCC`、`QEMU_ARM` 指定路径，`MOON_HOME` 指向匹配工具链。在 Windows 工作区内可将工具和输出全部置于 D 盘。以下代码块采用 POSIX shell 的环境变量语法。
 
 ```sh
-python scripts/rtos.py --scenario 1
-python scripts/rtos.py --scenario 2
+moon -C "$MOON_HOME/lib/core" bundle --target native
+python scripts/rtos.py --scenario 1 --verbose
 python scripts/rtos.py --scenario 3
-python scripts/rtos.py --scenario 4
 python scripts/rtos.py --scenario 5
 python scripts/rtos.py --fault stack
 python scripts/rtos.py --fault allocation
+python scripts/rtos.py --fault initialization
+python scripts/reproduce_rc1_failure.py
 ```
 
-| 场景 | 核查结果 |
-|---|---|
-| 抢占与同级轮转 | 高任务在 tick 5 恢复；三个忙任务的 R4–R11 和局部值检查通过，46 次任务身份切换 |
-| 优先级反转 | 低任务继承优先级后于 tick 5 解锁，高任务同 tick 获锁；随后低任务恢复基础优先级 |
-| 消息流水线 | 两队列串联三条业务任务，20 条消息顺序及处理值逐项核对，140 次任务断言通过 |
-| 超时竞争 | 信号量超时、同 tick 中断令牌、满队列发送超时及接收超时后消息保留均通过 |
-| 压力 | 150,010 tick、150,012 次任务身份切换，寄存器/栈检查与任务完成检查通过 |
-| 负例 | 栈损坏触发 PANIC 72；运行期分配触发 PANIC 81，均非零退出且被测试脚本识别为预期拒绝 |
+1. 先展示 `moonc -v` 与 core 版本，再运行场景 1。检查 UART 的复位、初始化、任务建立、首任务和任务进入顺序。
+2. 展示 `result.json` 中的 `reset_to_task_verified`、退出码和 ELF 哈希，核对 UART 的 tick、切换与结束检查。
+3. 运行消息流水线和故障注入，对照消息断言与指定 PANIC，并打开构建日志检查实际使用的 RC1 输入文件。
 
-五组正例均实际从复位执行并返回 `RTOS_PASS`、退出码 0。19 次启动分配使用 1,488 字节，启动后次数不变；总 RAM 还包含固定 64 KiB 任务栈、64 KiB 启动 arena 预留、64 KiB trace 和其他数据，不能把 1,488 字节宣传为内核总内存。
+## 八、适用边界与交付责任
 
-16 条 MoonBit 测试包含 8 条原分析器测试与 8 条新 RTOS 测试；新增覆盖 4,096 次 FIFO 混合操作参考核对、继承链、等待环、时钟回绕、退出清理和容量边界。另有 48 组分析器独立模型核对。公共 CI 在 JS/Wasm/Wasm-GC/native 四后端运行，并独立重新编译执行全部裸机场景。基线运行链接、原始 UART、工具版本和 ELF SHA256 见 [VALIDATION.md](VALIDATION.md)。
+当前执行验证范围为单核、特权任务模式、无 FPU/MPU 的 Cortex-M3 QEMU MPS2 AN385。裸机任务在启动时创建，使用固定资源和常驻对象。采集源由定时器和合成整数提供。平台外设地址与内存布局由端口固定，移植到其他芯片需要调整并复验。 [Cortex-M3 端口说明](https://github.com/btlqql/moon-deadline/blob/main/docs/RTOS.md)
 
-## 七、实用边界与运行成本
+运行时适配服务于当前固件任务子集，程序的初始化和冻结检查均以此模型为依据。外部 IRQ 嵌套、DMA、实体板时钟误差、通用动态分配、驱动库、文件系统、网络和生产安全认证属于当前验证范围之外。栈哨兵在切换时检查，任务间权限隔离需要 MPU 等额外机制。
 
-当前平台为单核 Cortex-M3/QEMU MPS2 AN385，无 FPU/MPU，任务为特权模式。任务栈固定 4 KiB，端口只在启动时创建任务；核心槽复用不等于通用运行期创建任务。调度采用固定容量扫描；没有实际板上最坏执行时间和中断延迟证明。
-
-栈哨兵在切换时检测，不能替代内存隔离；固定 trace 内部最多 4,096 条、导出前 256 条，另记录丢弃数，压力结果不冒称全量 trace。QEMU `icount` 加速推进虚拟时间，不作为实体 MCU 性能或墙钟耐久测试。
-
-未提供实体板、通用驱动、文件系统、网络、动态堆、外部中断嵌套验证、硬实时保证、安全认证或生产部署。旧离线分析 API 在根包兼容保留，但没有将其理想模型响应界当成新内核的实测 WCET。
-
-## 八、公开交付与比赛要求对应
-
-沿用原仓库、保留 0.3.0 历史，以同一作品实质更新申报；核心、端口和样例不拆分成多个参赛项目。原有 12 条提交及本轮新增均保留真实时间和文件变化，仓库总数已超过 10；具体公开计数见 [提交历史](https://github.com/btlqql/moon-deadline/commits/main/)。不以空提交、改时间或数量替代贡献质量。
-
-官方十一月页面要求 MoonBit 为主、公开开发记录、README/示例/必要测试、本期实质新增、合规开源和 AI 可解释，本次证据对应见 [REVIEW.md](REVIEW.md)。官网与本项目初审回执的适用范围分别记录；回执允许在 2026-11-30 前修改报名信息。
-
-MoonCakes 交付可复用核心，GitHub 交付完整固件、端口、构建脚本、MD 申报书和运行证据。包发布与源码公开不自动修改比赛报名表，也不代表已重新通过初审。若评委要求实体开发板运行，该条件当前未满足；本次材料如实提供 QEMU 目标架构执行证据。
+原根包保留离线 RTA、EDF 有限窗口和配置对比接口，既有分析假设独立记录。分析模型给出的响应界与本轮目标架构执行数据各有适用口径。参赛交付沿用同一代码库和真实历史，仓库已有超过 10 条有文件变化的提交。MoonCakes 核心包、GitHub 源码与 Markdown 申报材料共同构成可检查的提交物。 [原分析器说明](https://github.com/btlqql/moon-deadline/blob/main/docs/ANALYZER.md) · [提交历史](https://github.com/btlqql/moon-deadline/commits/main/)
