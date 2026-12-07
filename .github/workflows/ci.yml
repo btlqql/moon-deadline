@@ -50,14 +50,11 @@ jobs:
           moon_home=$(dirname "$(dirname "$(command -v moon)")")
           moon -C "$moon_home/lib/core" bundle --target native --warn-list -a
           echo "MOON_HOME=$moon_home" >> "$GITHUB_ENV"
-      - name: Boot and verify five bare-metal scenarios
+      - name: Verify the UART evidence parser
+        run: python -B scripts/test_rtos_runner.py
+      - name: Boot and verify five scenarios and three guard rejections
         run: |
-          for scenario in 1 2 3 4 5; do
-            python scripts/rtos.py --scenario "$scenario"
-          done
-          python scripts/rtos.py --fault stack
-          python scripts/rtos.py --fault allocation
-          python scripts/rtos.py --fault initialization
+          python -B scripts/verify_firmware.py --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

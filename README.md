@@ -1,6 +1,6 @@
 # MoonDeadline RTOS
 
-MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.4.1。
+MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.4.2。
 
 任务调度、等待/唤醒、传递式优先级继承、信号量和消息队列由 MoonBit 实现；C/Thumb 汇编负责复位、异常入口、独立任务栈及硬件寄存器访问。MoonBit 任务编译为 ARM ELF，在 **QEMU `mps2-an385` Cortex-M3** 上从复位入口运行。没有实体开发板验证。
 
@@ -15,20 +15,22 @@ $env:MOON_HOME = 'D:/Codex/toolchains/moon-1.0.0-rc1'
 & "$env:MOON_HOME/bin/moon.exe" -C "$env:MOON_HOME/lib/core" bundle --target native --warn-list -a
 ```
 
-Linux 使用 `moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a`，再执行：
+Linux 使用 `moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a`。在仓库根目录执行以下命令复跑全部验收场景。
 
 ```sh
-python scripts/rtos.py --scenario 1
-python scripts/rtos.py --scenario 2
-python scripts/rtos.py --scenario 3
-python scripts/rtos.py --scenario 4
-python scripts/rtos.py --scenario 5
-python scripts/rtos.py --fault stack
-python scripts/rtos.py --fault allocation
-python scripts/rtos.py --fault initialization
+python -B scripts/verify_firmware.py
 ```
 
-脚本先核对编译器与 core 精确版本，链接 RC1 的 `abort`、`builtin`、`prelude` 分包，交叉编译 Cortex-M3 ELF。每次保存 ELF、链接映射、完整构建命令、UART、工具版本、源码及工具链 SHA256，位于 `_build/rtos/`。检查 `MOONDEADLINE_BOOT → MOONBIT_INIT_OK → TASKS_READY → FIRST_TASK → TASK_ENTER` 的顺序及首任务身份；正例还须退出 0 并输出 `RTOS_PASS`，三个负例须非零退出并命中指定错误码。`--build-only` 仅构建，`--verbose` 显示完整导出轨迹。
+每次保存 ELF、链接映射、构建命令、UART 及输入 SHA-256，位于 `_build/rtos/`。这组验收包含五个完成场景及三个指定故障。要单独观察抢占场景，可执行 `python -B scripts/rtos.py --scenario 1 --verbose`。工具链检查失败时，原有运行记录可继续使用。 [固件脚本](scripts/rtos.py)
+
+## 核对发布附件
+
+将发布页的 `cortex-m3-firmware-and-uart.zip` 下载到源码目录。第一条命令只需 Python 3.11+，可离线核对八个 ELF 的 SHA-256、RC1 版本、UART 启动序列和结束结果。第二条命令另需 QEMU，直接执行 ZIP 中的实际 ELF。 [发布附件](https://github.com/btlqql/moon-deadline/releases/tag/v0.4.2)
+
+```sh
+python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip
+python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip --replay-elf
+```
 
 0.4.1 修复了指定 RC1 下的两层问题：旧 `core.core` 输入已失效，生成的 `moonbit_init()` 新调用 `moonbit_runtime_init(0,0)`。端口现在提供与受限 boot arena 配套的一次初始化，并拒绝重复初始化。原始失败命令与修复后执行结果均在 [本轮证据](docs/evidence/rtos-20261207/summary.json)；在包含历史对象的 Git 克隆中，可用 `python scripts/reproduce_rc1_failure.py` 从保留的 0.4.0 快照重现两层失败。普通固件构建支持下载的源码压缩包，不要求 Git 元数据。
 
@@ -46,7 +48,7 @@ python scripts/rtos.py --fault initialization
 ## 复用核心
 
 ```sh
-moon add btlqql/moon_deadline@0.4.1
+moon add btlqql/moon_deadline@0.4.2
 ```
 
 在 `moon.pkg` 导入 `"btlqql/moon_deadline/rtos" @rt`。接口见 [rtos/pkg.generated.mbti](rtos/pkg.generated.mbti)。

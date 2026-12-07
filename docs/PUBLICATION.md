@@ -1,4 +1,12 @@
-# 0.4.0 公开发布核验
+# 公开发布核验
+
+## 指定 MoonBit RC1 的 0.4.1
+
+固定提交 `e5d325f85870a71ce8d0a49efd2f5352e1fc1015` 使用 compiler 与 core `1.0.0-rc1+3c0520448`。Ubuntu CI 运行四个宿主后端与 Cortex-M3 固件作业。八份固件记录各自包含启动顺序、退出状态、构建命令及 ELF 散列。 [版本与附件](https://github.com/btlqql/moon-deadline/releases/tag/v0.4.1) · [对应 CI](https://github.com/btlqql/moon-deadline/actions/runs/47863527661)
+
+独立 MoonBit 工程安装注册表包并通过 JS、Wasm、Wasm GC 的 RTOS 接口核对。另从注册表源码包构建 Cortex-M3 首个场景，QEMU 完成启动和任务执行并退出 0。 [MoonCakes 0.4.1](https://mooncakes.io/docs/btlqql/moon_deadline@0.4.1) · [下载包运行记录](https://github.com/btlqql/moon-deadline/releases/download/v0.4.1/moon-deadline-registry-qemu.json)
+
+## 0.4.0 历史记录
 
 日期：2026-11-06。仓库沿用 [btlqql/moon-deadline](https://github.com/btlqql/moon-deadline)。
 
