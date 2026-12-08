@@ -1,5 +1,9 @@
 # 评审意见整改核对
 
+## 十二月初审反馈与 0.4.3 分发修订
+
+反馈指出，v0.4.2 的独立固件 ZIP 随 ELF 分发了 MoonBit 官方 SDK 头文件展开的引用计数代码，包内缺上游 Apache-2.0 许可副本。独立 ZIP 现随包交付 MoonBit 原生 SDK 的 Apache-2.0 许可全文及 MoonBit Core 的许可全文和归属声明。源码根许可证与上游原文各有独立路径。CI 验收包含 ZIP 内容、许可原文、链接映射和八份 ELF 的运行证据。 [许可来源和包内路径](../THIRD_PARTY.md) · [核验脚本](../scripts/verify_firmware.py) · [固件下载](https://github.com/btlqql/moon-deadline/releases/download/v0.4.3/cortex-m3-firmware-and-uart.zip)
+
 ## 2026-12-04 终审反馈与 0.4.1 修复
 
 反馈指出申报固件在指定 MoonBit 1.0.0-rc1 下无法链接，不能运行从复位到任务执行的核心流程。0.4.1 已在精确的 compiler/core `1.0.0-rc1+3c0520448` 下复现并修复两层故障：失效的 monolithic `core.core` 输入，以及 RC1 新调用而旧适配器缺失的 `moonbit_runtime_init`。
@@ -23,7 +27,7 @@ CI 已同时固定 compiler 与 core 精确 RC1，检查四个宿主后端及全
 | 可验证 MVP | 指定 RC1 下 5 正例、3 故障注入、UART/ELF/源码哈希/版本证据 | `scripts/rtos.py`、`docs/VALIDATION.md`、CI |
 | MoonBit 为主 | 调度和同步通信语义、实际任务体均为 MoonBit | 公开源文件；C/汇编限定硬件胶水与验证仪器 |
 | 重复性 | 核对一多 OS 等职责与技术路径；保留同一仓库 | `docs/ECOSYSTEM.md`，不声称生态唯一 |
-| 开源与发布 | Apache-2.0，保留已有核心包与 GitHub 完整端口；本轮源码为 0.4.1 | `THIRD_PARTY.md`，公开链接与发布核验 |
+| 开源与发布 | Apache-2.0，GitHub 完整端口与独立固件 ZIP，MoonCakes 核心包 | `THIRD_PARTY.md`，公开链接与发布核验 |
 | 提交次数 | 保留旧 12 条及本轮实质提交，无空提交/改时间 | [公开历史](https://github.com/btlqql/moon-deadline/commits/main/) |
 
 平台验证为 QEMU MPS2 AN385，未使用实体开发板。回执的“实际运行”以目标架构 ELF 裸机执行提供证据；如果评委要求实体板，这部分条件当前未满足。没有把 QEMU 结果写成板测、工业实用部署或硬实时保证。

@@ -1,6 +1,6 @@
 # MoonDeadline RTOS
 
-MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.4.2。
+MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.4.3。
 
 任务调度、等待/唤醒、传递式优先级继承、信号量和消息队列由 MoonBit 实现；C/Thumb 汇编负责复位、异常入口、独立任务栈及硬件寄存器访问。MoonBit 任务编译为 ARM ELF，在 **QEMU `mps2-an385` Cortex-M3** 上从复位入口运行。没有实体开发板验证。
 
@@ -25,12 +25,14 @@ python -B scripts/verify_firmware.py
 
 ## 核对发布附件
 
-将发布页的 `cortex-m3-firmware-and-uart.zip` 下载到源码目录。第一条命令只需 Python 3.11+，可离线核对八个 ELF 的 SHA-256、RC1 版本、UART 启动序列和结束结果。第二条命令另需 QEMU，直接执行 ZIP 中的实际 ELF。 [发布附件](https://github.com/btlqql/moon-deadline/releases/tag/v0.4.2)
+将 0.4.3 的 `cortex-m3-firmware-and-uart.zip` 下载到同版源码目录。包内有项目许可、MoonBit SDK 头文件的 Apache-2.0 许可全文，以及 MoonBit Core 的许可全文与归属声明。第一条命令只需 Python 3.11+，可离线核对许可原文、八份 ELF 的 SHA-256、链接映射与 UART 执行结果。第二条命令另需 QEMU，直接执行 ZIP 中的 ELF。 [固件下载](https://github.com/btlqql/moon-deadline/releases/download/v0.4.3/cortex-m3-firmware-and-uart.zip) · [许可来源与分发范围](THIRD_PARTY.md)
 
 ```sh
 python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip
 python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip --replay-elf
 ```
+
+从源码验收并生成同结构 ZIP 的命令为 `python -B scripts/verify_firmware.py --package _build/distribution/cortex-m3-firmware-and-uart.zip`。CI 在检查通过后上传这份 ZIP。 [发布与复核记录](docs/PUBLICATION.md)
 
 0.4.1 修复了指定 RC1 下的两层问题：旧 `core.core` 输入已失效，生成的 `moonbit_init()` 新调用 `moonbit_runtime_init(0,0)`。端口现在提供与受限 boot arena 配套的一次初始化，并拒绝重复初始化。原始失败命令与修复后执行结果均在 [本轮证据](docs/evidence/rtos-20261207/summary.json)；在包含历史对象的 Git 克隆中，可用 `python scripts/reproduce_rc1_failure.py` 从保留的 0.4.0 快照重现两层失败。普通固件构建支持下载的源码压缩包，不要求 Git 元数据。
 
@@ -48,7 +50,7 @@ python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip 
 ## 复用核心
 
 ```sh
-moon add btlqql/moon_deadline@0.4.2
+moon add btlqql/moon_deadline@0.4.3
 ```
 
 在 `moon.pkg` 导入 `"btlqql/moon_deadline/rtos" @rt`。接口见 [rtos/pkg.generated.mbti](rtos/pkg.generated.mbti)。
