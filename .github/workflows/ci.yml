@@ -52,11 +52,11 @@ jobs:
           echo "MOON_HOME=$moon_home" >> "$GITHUB_ENV"
       - name: Verify the UART evidence parser
         run: python -B scripts/test_rtos_runner.py
-      - name: Boot and verify five scenarios and three guard rejections
+      - name: Boot the acceptance suite and audit the licensed firmware ZIP
         run: |
-          python -B scripts/verify_firmware.py --commit "$GITHUB_SHA"
+          python -B scripts/verify_firmware.py --commit "$GITHUB_SHA" --package _build/distribution/cortex-m3-firmware-and-uart.zip
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: cortex-m3-firmware-and-uart
-          path: _build/rtos/
+          path: _build/distribution/cortex-m3-firmware-and-uart.zip
+          if-no-files-found: error

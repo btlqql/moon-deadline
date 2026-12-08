@@ -6,6 +6,7 @@ from typing import Literal, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '1.0.0-rc1+3c0520448'
+ABI_HEADERS = ('moonbit.h', 'moonbit-fundamental.h', 'moonbit_runtime.h', 'moonbit_simd.h')
 BUILD_LOG = None
 
 class UARTProof(TypedDict):
@@ -185,7 +186,8 @@ def main():
     bundle = home / 'lib/core/_build/native/release/bundle'
     # RC1 bundles individual packages, replacing the old monolithic core.core.
     core_inputs = [bundle/name/(name+'.core') for name in ('abort','builtin','prelude')]
-    for path in [*core_inputs, bundle/'prelude/prelude.mi', *(home/'include'/name for name in ('moonbit.h','moonbit_runtime.h','moonbit_simd.h'))]:
+    headers = [home/'include'/name for name in ABI_HEADERS]
+    for path in [*core_inputs, bundle/'prelude/prelude.mi', *headers]:
         if not path.is_file():
             raise SystemExit(f'Missing {path}; run moon -C "{home/"lib/core"}" bundle --target native')
     gcc_version = run([gcc,'--version'],capture_output=True).stdout.splitlines()[0]
@@ -217,7 +219,8 @@ def main():
             source_head = revision.stdout.strip()
     manifest = {'status':'built', 'started_at_utc':started_at, 'source_head':source_head, 'scenario':a.scenario, 'ticks':ticks, 'elf_sha256':digest(elf), 'generated_c_sha256':digest(generated), 'gcc':gcc_version, 'moonc':compiler, 'core_version':core_version, 'qemu':qemu_version, 'platform':'QEMU mps2-an385 Cortex-M3; not a physical board',
                 'source_sha256':{str(path.relative_to(ROOT)).replace('\\','/'):digest(path) for path in sources},
-                'toolchain_sha256':{str(path.relative_to(home)).replace('\\','/'):digest(path) for path in [core_mod,*core_inputs,*(home/'include'/name for name in ('moonbit.h','moonbit_runtime.h','moonbit_simd.h'))]}}
+                'link_map_sha256':digest(out/'firmware.map'),
+                'toolchain_sha256':{path.relative_to(home).as_posix():digest(path) for path in [core_mod,*core_inputs,*headers]}}
     (out/'result.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     if not a.build_only:
         start=time.monotonic()

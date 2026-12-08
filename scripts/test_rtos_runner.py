@@ -6,7 +6,9 @@ import subprocess
 import sys
 import unittest
 import uuid
+from zipfile import ZipFile
 from rtos import ROOT, validate_uart
+from verify_firmware import ARTIFACT_NAMES, audit_artifact, check_link_map, license_files
 
 EVIDENCE = ROOT / 'docs/evidence/rtos-20261207'
 
@@ -92,6 +94,37 @@ class RunnerChecks(unittest.TestCase):
                                 cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual({name: (case/name).read_bytes() for name in names}, before)
+
+
+class DistributionChecks(unittest.TestCase):
+    def test_licenses_must_be_complete_and_match_the_upstream_copies(self):
+        work = ROOT / '_build' / ('distribution-check-' + uuid.uuid4().hex)
+        work.mkdir(parents=True)
+        archive = work / 'firmware.zip'
+        licenses = license_files()
+        for name in ("licenses/moonbit-native-runtime/LICENSE", "licenses/moonbit-core/NOTICE"):
+            with self.subTest(name=name):
+                with ZipFile(archive, 'w') as writer:
+                    for member in ARTIFACT_NAMES:
+                        writer.writestr(member, b"")
+                    for license_name, content in licenses.items():
+                        if license_name != name:
+                            writer.writestr(license_name, content)
+                with self.assertRaisesRegex(ValueError, 'unexpected firmware ZIP contents'):
+                    audit_artifact(archive, None, distribution=True)
+                with ZipFile(archive, 'a') as writer:
+                    writer.writestr(name, b"SPDX-License-Identifier: Apache-2.0")
+                with self.assertRaisesRegex(ValueError, 'license or notice differs'):
+                    audit_artifact(archive, None, distribution=True)
+
+    def test_link_map_ignores_discarded_libgcc_but_rejects_retained_members(self):
+        unlinked = b"Discarded input sections\n.text 0 4 libgcc.a(example.o)\n"
+        linked = b"Linker script and memory map\nLOAD /toolchain/libgcc.a\n"
+        check_link_map(unlinked + linked)
+        with self.assertRaisesRegex(ValueError, 'active link map'):
+            check_link_map(unlinked + linked + b" .text 0x1000 4 libgcc.a(example.o)\n")
+        with self.assertRaisesRegex(ValueError, 'expected GNU linker map'):
+            check_link_map(unlinked)
 
 
 if __name__ == '__main__':

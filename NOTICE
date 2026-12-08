@@ -1,0 +1,14 @@
+MoonDeadline
+
+This product includes code from the MoonBit native SDK headers and
+MoonBit Core, developed at International Digital Economy Academy
+(https://www.idea.edu.cn/).
+
+The Cortex-M3 port incorporates reference-count encoding and access
+operations from the official SDK headers into its own runtime adapter.
+MoonBit Core inputs used for code generation are abort, builtin and prelude.
+
+See licenses/moonbit-native-runtime/LICENSE for the SDK headers' Apache
+License, Version 2.0, and licenses/moonbit-core/LICENSE and
+licenses/moonbit-core/NOTICE for MoonBit Core's license and notices.
+LICENSE contains the MoonDeadline project license.
