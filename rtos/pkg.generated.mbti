@@ -18,6 +18,7 @@ pub struct Kernel {
   timed : FixedArray[Int32]
   result : FixedArray[Int32]
   mail : FixedArray[Int32]
+  mail_source : FixedArray[Int32]
   sem_count : FixedArray[Int32]
   sem_max : FixedArray[Int32]
   mutex_owner : FixedArray[Int32]
@@ -45,7 +46,9 @@ pub fn Kernel::priority(Self, Int32) -> Int32
 pub fn Kernel::queue(Self, Int32, Int32) -> Int32
 pub fn Kernel::queue_size(Self, Int32) -> Int32
 pub fn Kernel::receive(Self, Int32, Int32, Int32) -> Int32
+pub fn Kernel::receive_any(Self, Int32, Int32, Int32) -> Int32
 pub fn Kernel::received(Self, Int32) -> Int32
+pub fn Kernel::received_from(Self, Int32) -> Int32
 pub fn Kernel::running(Self) -> Int32
 pub fn Kernel::semaphore(Self, Int32, Int32, Int32) -> Int32
 pub fn Kernel::semaphore_count(Self, Int32) -> Int32

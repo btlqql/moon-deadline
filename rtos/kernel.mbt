@@ -1,5 +1,6 @@
 // Fixed capacities: 16 tasks, 8 semaphores/mutexes, 4 queues x 16 words.
 // Lower numeric priority runs first. Every mutation must be serialized by HAL.
+
 ///|
 pub struct Kernel {
   state : FixedArray[Int32]
@@ -13,6 +14,7 @@ pub struct Kernel {
   timed : FixedArray[Int32]
   result : FixedArray[Int32]
   mail : FixedArray[Int32]
+  mail_source : FixedArray[Int32]
   sem_count : FixedArray[Int32]
   sem_max : FixedArray[Int32]
   mutex_owner : FixedArray[Int32]
@@ -40,6 +42,7 @@ pub fn Kernel::new() -> Kernel {
     timed: FixedArray::make(16, 0),
     result: FixedArray::make(16, 0),
     mail: FixedArray::make(16, 0),
+    mail_source: FixedArray::make(16, -1),
     sem_count: FixedArray::make(8, 0),
     sem_max: FixedArray::make(8, 0),
     mutex_owner: FixedArray::make(8, -2),
@@ -124,6 +127,7 @@ pub fn Kernel::create(self : Kernel, id : Int32, priority : Int32) -> Int32 {
   self.deadline[id] = 0L
   self.result[id] = 0
   self.mail[id] = 0
+  self.mail_source[id] = -1
   enqueue(self, id)
   0
 }
@@ -255,9 +259,17 @@ pub fn Kernel::switch_count(self : Kernel) -> Int32 {
 fn waiter(k : Kernel, kind : Int32, obj : Int32) -> Int32 {
   let mut best = -1
   for i in 0..<16 {
-    if k.state[i] == 3 &&
-      k.wait_kind[i] == kind &&
-      k.wait_obj[i] == obj &&
+    if k.state[i] != 3 {
+      continue
+    }
+    // A selector has one wait record. A winning queue atomically removes
+    // it from consideration by all other queues when wake() runs.
+    let matches = if kind == 5 && k.wait_kind[i] == 6 {
+      (k.wait_obj[i] & (1 << obj)) != 0
+    } else {
+      k.wait_kind[i] == kind && k.wait_obj[i] == obj
+    }
+    if matches &&
       (
         best < 0 ||
         k.effective[i] < k.effective[best] ||
