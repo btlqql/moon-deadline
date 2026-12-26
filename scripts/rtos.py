@@ -7,6 +7,10 @@ from typing import Literal, TypedDict
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '1.0.0-rc1+3c0520448'
 ABI_HEADERS = ('moonbit.h', 'moonbit-fundamental.h', 'moonbit_runtime.h', 'moonbit_simd.h')
+SELECT_EVENTS = (
+    'SELECT 2 1 201', 'SELECT 2 0 101', 'SELECT_TIMEOUT 4', 'SELECT 4 0 102',
+    'SELECT 5 1 202', 'SELECT 7 0 103', 'SELECT 7 0 104',
+)
 BUILD_LOG = None
 
 class UARTProof(TypedDict):
@@ -33,6 +37,7 @@ def validate_uart(uart: str, exit_code: int, expected_panic: int | None,
     metrics: dict[str, int] = {}
     metric_positions: list[int] = []
     activity_positions: list[int] = []
+    selections: list[tuple[int, str]] = []
     terminals: list[tuple[int, str, int | None]] = []
     number = r'(0|[1-9][0-9]*)'
     startup_names = ('MOONDEADLINE_BOOT', 'MOONBIT_INIT_OK', 'TASKS_READY', 'FIRST_TASK')
@@ -64,6 +69,9 @@ def validate_uart(uart: str, exit_code: int, expected_panic: int | None,
                 raise ValueError(f'Malformed or duplicate metric: {line}')
             metrics[name] = int(match.group(1))
             metric_positions.append(position)
+            activity_positions.append(position)
+        elif name in ('SELECT', 'SELECT_TIMEOUT'):
+            selections.append((position, line))
             activity_positions.append(position)
         elif name in ('TASK_RUNS', 'TRACE'):
             fields = 2 if name == 'TASK_RUNS' else 4
@@ -121,9 +129,15 @@ def validate_uart(uart: str, exit_code: int, expected_panic: int | None,
             raise ValueError('Some created tasks never entered')
     elif exit_code == 0 or terminal_kind != 'PANIC' or panic != expected_panic:
         raise ValueError('Guard case did not reject with its one expected panic')
+    if expected_panic is None:
+        expected = SELECT_EVENTS if scenario == 6 else ()
+        if tuple(line for _, line in selections) != expected:
+            raise ValueError('Queue selection events differ from the expected tick, source or value')
+        if selections and (selections[0][0] <= entered[0][0] or selections[-1][0] >= min(metric_positions)):
+            raise ValueError('Queue selection events must occur between task entry and completion metrics')
     if scenario is not None:
-        task_counts = {1: 5, 2: 4, 3: 4, 4: 3, 5: 4}
-        first_tasks = {1: 2, 2: 3, 3: 1, 4: 1, 5: 1}
+        task_counts = {1: 5, 2: 4, 3: 4, 4: 3, 5: 4, 6: 3}
+        first_tasks = {1: 2, 2: 3, 3: 1, 4: 1, 5: 1, 6: 1}
         if scenario not in task_counts or tasks_ready != task_counts[scenario] or first_task != first_tasks[scenario]:
             raise ValueError('Startup task configuration differs from requested scenario')
     return {'status': 'passed' if expected_panic is None else 'guard_rejected',
@@ -161,7 +175,7 @@ def main():
     BUILD_LOG = None
     started_at = datetime.now(timezone.utc).isoformat()
     parser = argparse.ArgumentParser(__doc__)
-    parser.add_argument('--scenario', type=int, choices=range(1, 6), default=1)
+    parser.add_argument('--scenario', type=int, choices=range(1, 7), default=1)
     parser.add_argument('--ticks', type=int)
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--output', type=Path, default=ROOT / '_build/rtos')

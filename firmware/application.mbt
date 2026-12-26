@@ -30,6 +30,13 @@ fn verify(tag : Int32, condition : Bool) -> Unit {
   check(tag, if condition { 1 } else { 0 })
 }
 
+///|
+fn select_word(tag : Int32, timeout : Int32, source : Int32, word : Int32) -> Unit {
+  verify(tag, operation(11, 3, timeout, 0) == 0)
+  verify(tag + 1, operation(13, 0, 0, 0) == source)
+  verify(tag + 2, operation(9, 0, 0, 0) == word)
+}
+
 // These are actual MoonBit task bodies executed on independent PSP stacks.
 
 ///|
@@ -119,6 +126,32 @@ pub fn application(id : Int32) -> Unit {
       verify(500 + id, busy(limit() - 2) == 1)
       mark(id, 1)
     }
+    6 =>
+      if id == 1 {
+        // Control arrives first at tick 2. The simultaneous sample stays queued.
+        select_word(600, 5, 1, 201)
+        select_word(603, 0, 0, 101)
+        // Timeout runs before the tick-4 sample. It must still be retrievable.
+        verify(606, operation(11, 3, 2, 0) == -2)
+        verify(607, now() == 4)
+        select_word(608, 0, 0, 102)
+        select_word(611, -1, 1, 202)
+        ignore(operation(1, 2, 0, 0))
+        verify(614, read_mark(0) == 1)
+        select_word(615, 0, 0, 103)
+        select_word(618, 0, 0, 104)
+        verify(621, operation(11, 3, 0, 0) == -3)
+        mark(1, now())
+      } else {
+        ignore(operation(1, 5, 0, 0))
+        verify(630, operation(7, 1, 202, -1) == 0)
+        verify(631, operation(7, 0, 103, 0) == 0)
+        mark(0, 1)
+        // Queue 0 has capacity one. The selector frees its slot at tick 7.
+        verify(632, operation(7, 0, 104, 5) == 0)
+        verify(633, now() == 7)
+        mark(0, 2)
+      }
     _ => verify(999, false)
   }
 }

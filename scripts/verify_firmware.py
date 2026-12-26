@@ -14,8 +14,15 @@ from rtos import ROOT, VERSION, qemu_command, tool, validate_uart
 
 
 FAULTS = (("stack", 72), ("allocation", 81), ("initialization", 88))
-SCENARIOS = tuple((scenario, None, None) for scenario in range(1, 6))
+SCENARIOS = tuple((scenario, None, None) for scenario in range(1, 7))
 CASES = SCENARIOS + tuple((1, name, panic) for name, panic in FAULTS)
+# The RC1 releases before queue selection had five passing scenarios.
+FIRST_RC1_HEAD = "e5d325f85870a71ce8d0a49efd2f5352e1fc1015"
+LEGACY_HEADS = {
+    FIRST_RC1_HEAD,
+    "bc01c2c387fa82c8521272f55e2d34e28088e975",
+    "4ba142b10000169b6aa540b1c1264411e1394751",
+}
 
 
 def case_path(scenario, fault):
@@ -54,9 +61,9 @@ def check_link_map(data):
         raise ValueError("libgcc member appears in the active link map; review distribution scope")
 
 
-def audit_records(read, requested_commit, rerun):
+def audit_records(read, requested_commit, rerun, cases):
     common = None
-    for scenario, fault, panic in CASES:
+    for scenario, fault, panic in cases:
         directory = case_path(scenario, fault)
         record = json.loads(read(f"{directory}/result.json"))
         elf = read(f"{directory}/firmware.elf")
@@ -78,13 +85,16 @@ def audit_records(read, requested_commit, rerun):
                 raise ValueError("expected a 32-bit little-endian ARM ELF")
             if sha256(elf).hexdigest() != record["elf_sha256"]:
                 raise ValueError("ELF SHA-256 does not match result.json")
-            if "link_map_sha256" in record:
+            if "link_map_sha256" in record or record["source_head"] not in LEGACY_HEADS:
                 if sha256(read(f"{directory}/firmware.map")).hexdigest() != record["link_map_sha256"]:
                     raise ValueError("link map SHA-256 does not match result.json")
             outcome = validate_uart(uart, record["exit_code"], panic, scenario=scenario, ticks=record["ticks"])
             if outcome["status"] != record["status"] or outcome["status"] not in ("passed", "guard_rejected"):
                 raise ValueError("UART outcome does not match a successful result")
-            for field in ("reset_to_task_verified", "boot_sequence"):
+            fields = ("reset_to_task_verified", "boot_sequence")
+            if record["source_head"] != FIRST_RC1_HEAD:
+                fields += ("metrics", "entered_tasks", "first_task", "tasks_ready")
+            for field in fields:
                 if outcome[field] != record[field]:
                     raise ValueError(f"UART proof disagrees with {field} in result.json")
             if rerun is not None:
@@ -96,33 +106,38 @@ def audit_records(read, requested_commit, rerun):
 
 
 @contextmanager
-def open_artifact(source, required_members=None):
+def open_artifact(source):
     if source.is_dir():
-        yield lambda name: (source / name).read_bytes()
+        yield (lambda name: (source / name).read_bytes()), None
     else:
         with ZipFile(source) as archive:
             members = archive.namelist()
             if len(members) != len(set(members)):
                 raise ValueError("artifact ZIP contains duplicate member names")
-            if required_members is not None and set(members) != set(required_members):
-                missing = sorted(set(required_members) - set(members))
-                unexpected = sorted(set(members) - set(required_members))
-                raise ValueError(f"unexpected firmware ZIP contents: missing {missing}; extra {unexpected}")
-            yield archive.read
+            yield archive.read, set(members)
 
 
 def audit_artifact(source, commit, rerun=None, *, distribution=False):
-    members = ARTIFACT_NAMES + LICENSE_PATHS if distribution else None
-    with open_artifact(source, members) as read:
+    with open_artifact(source) as (read, members):
+        cases = CASES
         if distribution:
-            for name, expected in license_files().items():
-                if read(name) != expected:
+            if members is not None and not set(LICENSE_PATHS).issubset(members):
+                raise ValueError("unexpected firmware ZIP contents: missing license or notice")
+            for name, contents in license_files().items():
+                if read(name) != contents:
                     raise ValueError(f"distribution license or notice differs: {name}")
-            for name in ARTIFACT_NAMES:
+            legacy = json.loads(read("scenario-1/result.json"))["source_head"] in LEGACY_HEADS
+            if legacy:
+                cases = tuple(case for case in CASES if case[0] != 6)
+            expected = {name for name in ARTIFACT_NAMES if not legacy or not name.startswith("scenario-6/")}
+            if members is not None and members != expected.union(LICENSE_PATHS):
+                raise ValueError("unexpected firmware ZIP contents: incomplete or extra evidence")
+            for name in expected:
                 if name.endswith("/firmware.map"):
                     check_link_map(read(name))
-            print("Verified project and upstream license copies, notices, and eight link maps.")
-        audit_records(read, commit, rerun)
+            print(f"Verified project and upstream license copies, notices, and {len(cases)} link maps.")
+        audit_records(read, commit, rerun, cases)
+        print(f"Verified {len(cases) - len(FAULTS)} completed scenarios and {len(FAULTS)} expected guard rejections.")
 
 
 def package_artifact(source, destination, commit):
@@ -132,7 +147,7 @@ def package_artifact(source, destination, commit):
     with NamedTemporaryFile(dir=destination.parent, suffix=".zip", delete=False) as handle:
         temporary = Path(handle.name)
     try:
-        with open_artifact(source) as read, ZipFile(temporary, "w", compression=ZIP_DEFLATED) as archive:
+        with open_artifact(source) as (read, _), ZipFile(temporary, "w", compression=ZIP_DEFLATED) as archive:
             for name in ARTIFACT_NAMES:
                 archive.writestr(name, read(name))
             for name, contents in license_files().items():
@@ -200,7 +215,6 @@ def main():
     except (BadZipFile, KeyError, OSError, TypeError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"Firmware verification failed: {error}", file=sys.stderr)
         return 1
-    print("Verified five completed scenarios and three expected guard rejections.")
     return 0
 
 

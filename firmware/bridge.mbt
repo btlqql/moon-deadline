@@ -92,6 +92,18 @@ pub fn receive(task : Int32, id : Int32, timeout : Int32) -> Int32 {
 }
 
 ///|
+#export_name("rt_receive_any")
+pub fn receive_any(task : Int32, mask : Int32, timeout : Int32) -> Int32 {
+  kernel.receive_any(task, mask, timeout)
+}
+
+///|
+#export_name("rt_received_from")
+pub fn received_from(task : Int32) -> Int32 {
+  kernel.received_from(task)
+}
+
+///|
 #export_name("rt_isr_send")
 pub fn isr_send(id : Int32, value : Int32) -> Int32 {
   kernel.send_isr(id, value)

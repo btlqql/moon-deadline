@@ -75,6 +75,20 @@ class RunnerChecks(unittest.TestCase):
         self.check_rejected(self.good, ticks=101)
         self.check_rejected(self.good.replace('TASKS_READY 5', 'TASKS_READY 4'))
 
+    def test_select_proof_rejects_wrong_source_duplicate_and_missing_timeout(self):
+        uart = (
+            "MOONDEADLINE_BOOT\nMOONBIT_INIT_OK\nTASKS_READY 3\nFIRST_TASK 1\n"
+            "TASK_ENTER 1\nTASK_ENTER 2\nTASK_ENTER 0\n"
+            "SELECT 2 1 201\nSELECT 2 0 101\nSELECT_TIMEOUT 4\nSELECT 4 0 102\n"
+            "SELECT 5 1 202\nSELECT 7 0 103\nSELECT 7 0 104\n"
+            "SCENARIO 6\nTICKS 100\nSWITCHES 14\nCHECKS 26\nHEAP_BYTES 1560\n"
+            "BOOT_ALLOCS 20\nTRACE_STORED 245\nTRACE_DROPPED 0\nRTOS_PASS\n"
+        )
+        validate_uart(uart, 0, None, scenario=6, ticks=100)
+        self.check_rejected(uart.replace('SELECT 2 1 201', 'SELECT 2 0 201'), scenario=6)
+        self.check_rejected(uart.replace('SELECT 7 0 104', 'SELECT 7 0 103'), scenario=6)
+        self.check_rejected(uart.replace('SELECT_TIMEOUT 4\n', ''), scenario=6)
+
     def test_metrics_must_be_complete_unique_and_after_tasks(self):
         self.check_rejected(self.good.replace('CHECKS 8\n', '', 1))
         self.check_rejected(self.good.replace('CHECKS 8\n', 'CHECKS 8\nCHECKS 8\n', 1))

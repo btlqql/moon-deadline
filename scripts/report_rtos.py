@@ -2,16 +2,18 @@
 from pathlib import Path
 import argparse,hashlib,json,shutil,subprocess
 from rtos import VERSION
+from verify_firmware import CASES, FAULTS, SCENARIOS, case_path
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(__doc__)
 parser.add_argument('--source',type=Path,default=ROOT/'_build/rtos')
-parser.add_argument('--dest',type=Path,default=ROOT/'docs/evidence/rtos-20261207')
+parser.add_argument('--dest',type=Path,default=ROOT/'_build/rtos-report')
 args=parser.parse_args()
 source=args.source.resolve()
 dest=args.dest.resolve()
 dest.mkdir(parents=True,exist_ok=True)
 results=[]
-for name in [*(f'scenario-{i}' for i in range(1,6)),'scenario-1-stack','scenario-1-allocation','scenario-1-initialization']:
+for scenario, fault, _ in CASES:
+    name = case_path(scenario, fault)
     item=json.loads((source/name/'result.json').read_text())
     log=(source/name/'uart.log').read_text()
     elf=source/name/'firmware.elf'
@@ -31,11 +33,12 @@ for name in [*(f'scenario-{i}' for i in range(1,6)),'scenario-1-stack','scenario
     results.append(item)
 report={'source_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
     'platform':'QEMU MPS2 AN385 Cortex-M3; no physical-board validation',
-    'positive_cases':5,'expected_guard_rejections':3,'results':results}
+    'positive_cases':len(SCENARIOS),'expected_guard_rejections':len(FAULTS),'results':results}
 (dest/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 baseline=ROOT/'_build/rc1-baseline'
-baseline_data=json.loads((baseline/'baseline.json').read_text(encoding='utf-8'))
-assert baseline_data['status']=='both_failures_reproduced'
-for name in ('baseline.json','build-failure.log','layout-adaptation.log','arm-link-failure.log'):
-    shutil.copyfile(baseline/name,dest/('baseline-'+name))
-print('Collected 5 executed passes and 3 expected guard rejections with matching ELF and source hashes, plus both baseline failures')
+if (baseline/'baseline.json').is_file():
+    baseline_data=json.loads((baseline/'baseline.json').read_text(encoding='utf-8'))
+    assert baseline_data['status']=='both_failures_reproduced'
+    for name in ('baseline.json','build-failure.log','layout-adaptation.log','arm-link-failure.log'):
+        shutil.copyfile(baseline/name,dest/('baseline-'+name))
+print(f'Collected {len(SCENARIOS)} passes and {len(FAULTS)} expected guard rejections with matching ELF and source hashes')

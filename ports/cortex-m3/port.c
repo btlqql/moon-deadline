@@ -13,6 +13,7 @@ extern int rt_create(int,int),rt_pick(void),rt_tick(void),rt_sleep(int,int),rt_y
 extern int rt_sem_create(int,int,int),rt_take(int,int,int),rt_give(int);
 extern int rt_mutex_create(int),rt_lock(int,int,int),rt_unlock(int,int),rt_priority(int);
 extern int rt_queue_create(int,int),rt_send(int,int,int,int),rt_receive(int,int,int),rt_isr_send(int,int);
+extern int rt_receive_any(int,int,int),rt_received_from(int);
 extern int rt_result(int),rt_mail(int),rt_state(int),rt_clock(void),rt_switches(void);
 extern void rt_application(int),runtime_freeze(void);
 extern uint32_t runtime_bytes(void),runtime_allocations(void);
@@ -85,14 +86,26 @@ int port_op(int code,int a,int b,int c){
   case 8:result=rt_receive(task,a,b);break;
   case 9:result=rt_mail(task);break;
   case 10:result=rt_priority(a);break;
+  case 11:result=rt_receive_any(task,a,b);break;
   case 12:result=rt_exit(task);done_mask|=1u<<task;break;
+  case 13:result=rt_received_from(task);break;
  }
  record(2,task,(uint32_t)code);
- if(code!=9&&code!=10)pend();
+ if(code!=9&&code!=10&&code!=13)pend();
  irq_restore(mask);
  // When blocked, hardware context switching occurs before this task resumes.
- if(result==1&&(code==1||code==3||code==5||code==7||code==8)){
+ if(result==1&&(code==1||code==3||code==5||code==7||code==8||code==11)){
    mask=irq_save();result=rt_result(task);irq_restore(mask);
+ }
+ if(code==11&&SCENARIO==6){
+   mask=irq_save();
+   if(result==0){
+     say("SELECT ");number(port_ticks);put(' ');number(rt_received_from(task));
+     put(' ');number(rt_mail(task));put('\n');
+   }else if(result==-2){
+     pair("SELECT_TIMEOUT ",port_ticks);
+   }
+   irq_restore(mask);
  }
  return result;
 }
@@ -109,13 +122,14 @@ static void make_task(int id,int priority){
  saved[id]=sp;if(rt_create(id,priority)!=0)port_panic(77);created_tasks++;
 }
 static void finish(void){
- uint32_t expected=SCENARIO==1?30:SCENARIO==4?6:14;
+ uint32_t expected=SCENARIO==1?30:(SCENARIO==4||SCENARIO==6)?6:14;
  if(done_mask!=expected)port_panic(90);
  if(SCENARIO==1&&(marks[0]!=5||!marks[1]||!marks[3]||!marks[4]))port_panic(91);
  if(SCENARIO==2&&(marks[1]!=5||marks[3]!=5||marks[2]<8))port_panic(92);
  if(SCENARIO==3&&marks[0]!=20)port_panic(93);
  if(SCENARIO==4&&(!marks[0]||!marks[1]))port_panic(94);
  if(SCENARIO==5&&(rt_switches()<100000||!marks[1]||!marks[2]||!marks[3]))port_panic(95);
+ if(SCENARIO==6&&(marks[0]!=2||marks[1]!=7))port_panic(97);
  if(runtime_allocations()!=boot_allocs)port_panic(96);
  pair("SCENARIO ",SCENARIO);pair("TICKS ",port_ticks);pair("SWITCHES ",rt_switches());
  pair("CHECKS ",checks);pair("HEAP_BYTES ",runtime_bytes());pair("BOOT_ALLOCS ",boot_allocs);
@@ -143,6 +157,10 @@ void SysTick_Handler(void){
  if(SCENARIO==3&&port_ticks<=40&&port_ticks%2==0)rt_give(0);
  if(SCENARIO==4&&port_ticks==3)rt_give(0);
  if(SCENARIO==4&&port_ticks==8)rt_isr_send(0,99);
+ if(SCENARIO==6&&port_ticks==2){
+   if(rt_isr_send(1,201)!=0||rt_isr_send(0,101)!=0)port_panic(98);
+ }
+ if(SCENARIO==6&&port_ticks==4&&rt_isr_send(0,102)!=0)port_panic(98);
  if(port_ticks>=RUN_TICKS)finish();
  pend();irq_restore(mask);
 }
@@ -153,11 +171,11 @@ void Reset_Handler(void){
  *(volatile uint32_t*)0x40004008=1;say("MOONDEADLINE_BOOT\n");
  moonbit_init();
  say("MOONBIT_INIT_OK\n");
- if(rt_sem_create(0,0,1)!=0||rt_mutex_create(0)!=0||rt_queue_create(0,SCENARIO==4?1:4)!=0||rt_queue_create(1,4)!=0)port_panic(78);
+ if(rt_sem_create(0,0,1)!=0||rt_mutex_create(0)!=0||rt_queue_create(0,(SCENARIO==4||SCENARIO==6)?1:4)!=0||rt_queue_create(1,4)!=0)port_panic(78);
  make_task(0,31);
  if(SCENARIO==1){make_task(1,10);make_task(2,1);make_task(3,10);make_task(4,10);}
  else if(SCENARIO==2){make_task(1,10);make_task(2,5);make_task(3,1);}
- else if(SCENARIO==4){make_task(1,1);make_task(2,2);}
+ else if(SCENARIO==4||SCENARIO==6){make_task(1,1);make_task(2,2);}
  else {make_task(1,SCENARIO==5?5:2);make_task(2,SCENARIO==5?5:4);make_task(3,SCENARIO==5?5:6);}
  pair("TASKS_READY ",created_tasks);
  boot_allocs=runtime_allocations();runtime_freeze();
