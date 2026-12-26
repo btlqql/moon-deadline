@@ -1,5 +1,9 @@
 # 公开发布核验
 
+## 0.5.0 多队列接收
+
+兼容单队列调用，新接口为 `receive_any` 和 `received_from`。同版 CI 运行四个宿主后端和九个 Cortex-M3 场景，ZIP 由许可检查和运行验收脚本生成。核验旧版 ZIP 时，脚本通过三个已发布 RC1 提交识别旧格式。 [固件附件](https://github.com/btlqql/moon-deadline/releases/tag/v0.5.0) · [MoonCakes](https://mooncakes.io/docs/btlqql/moon_deadline@0.5.0)
+
 ## 0.4.3 固件分发修订
 
 固件 ZIP 随包提供本项目许可、MoonBit 原生 SDK 的许可全文、MoonBit Core 的许可全文与归属声明。核验脚本固定上游原文 SHA-256，核对实际出包文件和八份链接映射，并在校验通过后生成附件。 [许可证来源](../THIRD_PARTY.md) · [发行与核验记录](https://github.com/btlqql/moon-deadline/releases/tag/v0.4.3) · [固件 ZIP](https://github.com/btlqql/moon-deadline/releases/download/v0.4.3/cortex-m3-firmware-and-uart.zip) · [MoonCakes 0.4.3](https://mooncakes.io/docs/btlqql/moon_deadline@0.4.3)

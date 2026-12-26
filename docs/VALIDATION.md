@@ -1,5 +1,15 @@
 # 运行验证记录
 
+## 0.5.0 多队列接收
+
+同版源码执行 `moon test --target js --deny-warn` 可运行 20 条测试。新增 4 条覆盖非法掩码的原子拒绝、满队列发送恢复、优先级继承、回绕超时和槽复用。其中一条对两个等待任务各 15 种有效掩码、两次有序投递各 4 个队列逐项穷举，共 3,600 组。参考模型使用独立的消息列表，与内核比较交付对象、队列号、数据、剩余缓冲数量和顺序。 [测试代码](../rtos/select_wbtest.mbt)
+
+指定 RC1 的 Cortex-M3 固件覆盖 6 个正例与 3 个注入故障。第 6 个正例运行 100 tick，完成 14 次任务身份切换和 26 条任务断言，记录 6 次交付与 1 次超时。新增来源数组后，6 个正例启动分配均为 20 次，共 1,560 字节。终止前检查运行期分配次数。 [发行证据](https://github.com/btlqql/moon-deadline/releases/tag/v0.5.0) · [交付时序](RTOS.md)
+
+已合并的 MoonBit async 调度修复记录了宿主测试器额外驱动调度的情形。这里也在实际运行环境检查任务唤醒。UART 需依次给出 tick、真实来源与数据，并且阻塞发送者必须回到自己的任务栈继续执行。 [MoonBit async #500](https://github.com/moonbitlang/async/pull/500)
+
+## 首次 RC1 修复记录
+
 本轮整改于 2026-12-07 开始，最终代码复验于北京时间 2026-12-08 完成；每例真实 UTC 时间见结果 JSON。平台为 Windows 上的 QEMU MPS2 AN385 / Cortex-M3。原始 UART、完整构建命令、工具版本、源码与 ELF SHA256 位于 [evidence/rtos-20261207/summary.json](evidence/rtos-20261207/summary.json) 及同目录。目录沿用本轮开始日期；原始日志由实际执行收集。
 
 验证代码基线为 `46ac0cfffdf4bc27de2a5236f6021a4551f0fbd5`，compiler 和 core 均为 `1.0.0-rc1+3c0520448`；版本检查不接受旧版工具链。

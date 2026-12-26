@@ -1,10 +1,10 @@
 name = "btlqql/moon_deadline"
 
-version = "0.4.3"
+version = "0.5.0"
 
 license = "Apache-2.0"
 
-description = "Bounded MoonBit RTOS kernel with Cortex-M3 QEMU execution, priority inheritance and IPC."
+description = "Bounded MoonBit RTOS kernel with Cortex-M3 QEMU execution, priority inheritance and atomic multi-queue receive."
 
 repository = "https://github.com/btlqql/moon-deadline"
 

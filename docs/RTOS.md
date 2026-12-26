@@ -8,6 +8,7 @@
 
 ```sh
 moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a
+python scripts/rtos.py --scenario 6
 python scripts/rtos.py --scenario 3 --verbose
 python scripts/rtos.py --scenario 5 --output _build/reproduce
 python scripts/rtos.py --fault stack
@@ -53,9 +54,19 @@ UART 依次记录 `MOONDEADLINE_BOOT`、`MOONBIT_INIT_OK`、`TASKS_READY`、`FIR
 
 同一次 SysTick 按“先时钟和超时、再投递事件”处理。已超时任务不吞掉新令牌/消息，可再次轮询取得。事件为定时器与合成整数源，不是实体传感器。
 
+## 多队列接收
+
+`receive_any(task, mask, timeout)` 使用低四位选择队列。可用掩码为 1 到 15，每一位指向已创建的队列。验证所有选择后再出队，任何非法选择返回 -1，已有消息保持原位。若多队列有积压，优先读取最小队列号，再按队列内部 FIFO 处理。没有跨队列轮转保证。
+
+空队列集合中的一次阻塞使用一个等待记录、一个位掩码和一个超时点。单队列与多队列等待者参与同一轮选择，先比较有效优先级，再比较就绪序号。任务发送和中断投递共用直接交付逻辑，成功唤醒即撤销整组等待。选中的队列原先满载时，接收腾出的槽位会补入一个等待发送的值。每次选择扫描至多 4 个队列和 16 个任务。端口须串行化内核入口。
+
+成功接收后通过 `received_from(task)` 读取队列号，`received(task)` 读取数据。首次交付前来源为 -1，轮询失败或超时保留上次成功的来源和数据，任务槽复用时清空。宿主程序检查返回值，遇到 1 时等待 `completion` 变为 0 后再使用数据。QEMU 端口在 PendSV 恢复任务后直接返回最终结果。
+
+场景 6 的 UART 格式为 `SELECT tick 队列号 数据`。tick 2 控制消息先交付，采样值随后从队列读取。tick 4 先报告 `SELECT_TIMEOUT 4`，再读同一 tick 新入队的采样值。tick 5 由任务投递控制消息，tick 7 依次读出 103 和 104，发送者在腾出容量后恢复。 [任务体](../firmware/application.mbt) · [宿主对照](../rtos/select_wbtest.mbt)
+
 ## 内存与错误
 
-初始化创建 19 个常驻对象，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。RC1 初始化入口拒绝非空宿主参数、初始化前分配、重复初始化及重复冻结，防止重置在用的 arena。分配长度先检查再对齐/移位，避免 ARM32 大尺寸回绕；引用计数采用官方上界与宏，并启用 `MOONBIT_RC_BOUND_CHECK=1`。未启用通用循环回收。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
+初始化创建 20 个常驻对象，实测启动 arena 使用 1,560 字节，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。RC1 初始化入口拒绝非空宿主参数、初始化前分配、重复初始化及重复冻结，防止重置在用的 arena。分配长度先检查再对齐/移位，避免 ARM32 大尺寸回绕；引用计数采用官方上界与宏，并启用 `MOONBIT_RC_BOUND_CHECK=1`。未启用通用循环回收。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
 
 实际负例分别在任务开始后注入栈损坏、分配请求和重复 `moonbit_runtime_init(0,0)`，验证 `PANIC 72/81/88`。大尺寸溢出、非空宿主参数、重复冻结等额外保护为当前代码边界检查，本轮未单独注入这些故障。
 
