@@ -1,5 +1,6 @@
 // Return codes: 0 success, 1 blocked, -1 invalid, -2 timeout,
 // -3 would block/full, -4 not owner, -5 recursive/cyclic mutex acquisition.
+
 ///|
 fn recompute_priorities(k : Kernel) -> Unit {
   for i in 0..<16 {

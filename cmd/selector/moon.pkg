@@ -1,0 +1,5 @@
+import {
+  "btlqql/moon_deadline/rtos" @rt,
+}
+
+pkgtype(kind: "executable")

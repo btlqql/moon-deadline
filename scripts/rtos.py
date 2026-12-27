@@ -1,11 +1,11 @@
-"""Build and run the pinned MoonBit RC1 Cortex-M3 firmware (Python 3.11+)."""
+"""Build and run the pinned MoonBit RC3 Cortex-M3 firmware (Python 3.11+)."""
 from pathlib import Path
 from datetime import datetime, timezone
 import argparse, hashlib, json, os, re, shutil, subprocess, time, tomllib
 from typing import Literal, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.0.0-rc1+3c0520448'
+VERSION = '1.0.0-rc3+59b6157b9'
 ABI_HEADERS = ('moonbit.h', 'moonbit-fundamental.h', 'moonbit_runtime.h', 'moonbit_simd.h')
 SELECT_EVENTS = (
     'SELECT 2 1 201', 'SELECT 2 0 101', 'SELECT_TIMEOUT 4', 'SELECT 4 0 102',
@@ -187,7 +187,7 @@ def main():
     if ticks <= 0 or a.timeout <= 0:
         parser.error('ticks and timeout must be positive')
     out = a.output.resolve() / (f'scenario-{a.scenario}' + ('-'+a.fault if a.fault else ''))
-    home = Path(os.environ.get('MOON_HOME', 'D:/Codex/toolchains/moon-1.0.0-rc1' if os.name == 'nt' else str(Path.home()/'.moon'))).resolve()
+    home = Path(os.environ.get('MOON_HOME', 'D:/Codex/toolchains/moon-1.0.0-rc3' if os.name == 'nt' else str(Path.home()/'.moon'))).resolve()
     moonc = home / 'bin' / ('moonc.exe' if os.name == 'nt' else 'moonc')
     compiler = run([moonc, '-v'], capture_output=True).stdout.strip()
     if compiler.split()[0] != 'v'+VERSION:
@@ -196,12 +196,18 @@ def main():
     core_version = tomllib.loads(core_mod.read_text(encoding='utf-8'))['version']
     if core_version != VERSION:
         raise SystemExit(f'Requires matching core {VERSION}; got {core_version}')
+    for filename in ('LICENSE', 'NOTICE'):
+        upstream = (home/'lib/core'/filename).read_bytes().replace(b'\r\n', b'\n')
+        shipped = (ROOT/'licenses/moonbit-core'/filename).read_bytes().replace(b'\r\n', b'\n')
+        if upstream != shipped:
+            raise SystemExit(f'Bundled core {filename} differs from the installed SDK')
     gcc, qemu = tool('arm-none-eabi-gcc', 'ARM_GCC'), tool('qemu-system-arm', 'QEMU_ARM')
     bundle = home / 'lib/core/_build/native/release/bundle'
-    # RC1 bundles individual packages, replacing the old monolithic core.core.
+    # RC3 takes explicit builtin and prelude interfaces at compile time.
     core_inputs = [bundle/name/(name+'.core') for name in ('abort','builtin','prelude')]
+    interfaces = [bundle/'builtin/builtin.mi', bundle/'prelude/prelude.mi']
     headers = [home/'include'/name for name in ABI_HEADERS]
-    for path in [*core_inputs, bundle/'prelude/prelude.mi', *headers]:
+    for path in [*core_inputs, *interfaces, *headers]:
         if not path.is_file():
             raise SystemExit(f'Missing {path}; run moon -C "{home/"lib/core"}" bundle --target native')
     gcc_version = run([gcc,'--version'],capture_output=True).stdout.splitlines()[0]
@@ -212,12 +218,13 @@ def main():
         (out/filename).unlink(missing_ok=True)
     BUILD_LOG = out/'build.log'
     BUILD_LOG.write_text('TOOLCHAIN_PREFLIGHT '+json.dumps({'moonc':compiler,'core':core_version,'gcc':gcc_version,'qemu':qemu_version})+'\n', encoding='utf-8')
-    common = ['-std-path', bundle, '-i', str(bundle/'prelude/prelude.mi')+':prelude', '-target', 'native']
+    common = ['-i', str(interfaces[0])+':moonbitlang/core/builtin',
+              '-i', str(interfaces[1])+':prelude', '-target', 'native']
     kernel_sources = [ROOT/'rtos'/f for f in ('kernel.mbt','sync.mbt','queue.mbt')]
     run([moonc, 'build-package', *kernel_sources, '-o', out/'rtos.core', '-pkg', 'btlqql/moon_deadline/rtos', *common])
     run([moonc, 'build-package', ROOT/'firmware/bridge.mbt', ROOT/'firmware/application.mbt', '-o', out/'bare.core', '-pkg', 'btlqql/moon_deadline_firmware', '-pkg-type', 'foreign_library', '-i', str(out/'rtos.mi')+':rt', *common])
     generated = out/'moonbit.c'
-    run([moonc, 'link-core', *core_inputs, out/'rtos.core', out/'bare.core', '-main', 'btlqql/moon_deadline_firmware', '-o', generated, '-target', 'native', '-pkg-config-path', ROOT/'firmware/moon.pkg'])
+    run([moonc, 'link-core', *core_inputs, out/'rtos.core', out/'bare.core', '-main', 'btlqql/moon_deadline_firmware', '-o', generated, '-target', 'native'])
     port = ROOT/'ports/cortex-m3'
     elf = out/'firmware.elf'
     fault_flags = ['-DINJECT_'+a.fault.upper()+'_FAULT'] if a.fault else []
@@ -234,7 +241,7 @@ def main():
     manifest = {'status':'built', 'started_at_utc':started_at, 'source_head':source_head, 'scenario':a.scenario, 'ticks':ticks, 'elf_sha256':digest(elf), 'generated_c_sha256':digest(generated), 'gcc':gcc_version, 'moonc':compiler, 'core_version':core_version, 'qemu':qemu_version, 'platform':'QEMU mps2-an385 Cortex-M3; not a physical board',
                 'source_sha256':{str(path.relative_to(ROOT)).replace('\\','/'):digest(path) for path in sources},
                 'link_map_sha256':digest(out/'firmware.map'),
-                'toolchain_sha256':{path.relative_to(home).as_posix():digest(path) for path in [core_mod,*core_inputs,*headers]}}
+                'toolchain_sha256':{path.relative_to(home).as_posix():digest(path) for path in [core_mod,*core_inputs,*interfaces,*headers]}}
     (out/'result.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     if not a.build_only:
         start=time.monotonic()

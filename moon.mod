@@ -1,6 +1,6 @@
 name = "btlqql/moon_deadline"
 
-version = "0.5.0"
+version = "0.5.1"
 
 license = "Apache-2.0"
 

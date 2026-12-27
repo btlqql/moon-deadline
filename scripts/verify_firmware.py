@@ -23,6 +23,11 @@ LEGACY_HEADS = {
     "bc01c2c387fa82c8521272f55e2d34e28088e975",
     "4ba142b10000169b6aa540b1c1264411e1394751",
 }
+# v0.5.0 ran all nine cases on RC1. Its NOTICE and compiler are historical,
+# but its scenario count and link map checks must not be downgraded.
+RC1_HEADS = LEGACY_HEADS | {"975a6f0beed232799d0d6279f7eafed0da7f1805"}
+RC1_VERSION = "1.0.0-rc1+3c0520448"
+RC1_NOTICE = "a20a618afc132a32e340f567fc2fb4296cfbefda7284422b6085afcd394e478d"
 
 
 def case_path(scenario, fault):
@@ -32,7 +37,7 @@ def case_path(scenario, fault):
 UPSTREAM_LICENSE_DIGESTS = {
     "licenses/moonbit-native-runtime/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "licenses/moonbit-core/LICENSE": "86460c45017ffacb9aa9e18850fa9fdb036339dc8851125465f4a3f3442fc894",
-    "licenses/moonbit-core/NOTICE": "a20a618afc132a32e340f567fc2fb4296cfbefda7284422b6085afcd394e478d",
+    "licenses/moonbit-core/NOTICE": "463e73022973b5209cbcd260b9b593abc7f326a39f05dd25f6adbef2e45b3956",
 }
 LICENSE_PATHS = ("LICENSE", "NOTICE", *UPSTREAM_LICENSE_DIGESTS)
 ARTIFACT_NAMES = tuple(
@@ -61,6 +66,18 @@ def check_link_map(data):
         raise ValueError("libgcc member appears in the active link map; review distribution scope")
 
 
+def check_toolchain(record):
+    expected = RC1_VERSION if record["source_head"] in RC1_HEADS else VERSION
+    if record["core_version"] != expected or record["moonc"].split()[0] != f"v{expected}":
+        raise ValueError(f"expected compiler and core {expected}")
+    if expected == VERSION:
+        for pkg in ("builtin", "prelude"):
+            path = f"lib/core/_build/native/release/bundle/{pkg}/{pkg}.mi"
+            digest = record["toolchain_sha256"].get(path, "")
+            if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+                raise ValueError(f"missing RC3 interface digest for {pkg}")
+
+
 def audit_records(read, requested_commit, rerun, cases):
     common = None
     for scenario, fault, panic in cases:
@@ -73,8 +90,7 @@ def audit_records(read, requested_commit, rerun, cases):
                 raise ValueError("scenario or expected panic differs from the suite")
             if record["ticks"] != (150010 if scenario == 5 else 100):
                 raise ValueError("unexpected number of configured ticks")
-            if record["core_version"] != VERSION or record["moonc"].split()[0] != f"v{VERSION}":
-                raise ValueError(f"expected compiler and core {VERSION}")
+            check_toolchain(record)
             if requested_commit is not None and record["source_head"] != requested_commit:
                 raise ValueError("source commit does not match")
             shared_inputs = (record["source_head"], record["source_sha256"], record["toolchain_sha256"])
@@ -123,10 +139,20 @@ def audit_artifact(source, commit, rerun=None, *, distribution=False):
         if distribution:
             if members is not None and not set(LICENSE_PATHS).issubset(members):
                 raise ValueError("unexpected firmware ZIP contents: missing license or notice")
-            for name, contents in license_files().items():
-                if read(name) != contents:
+            files = license_files()
+            # Check fixed text before parsing untrusted result records.
+            notice = "licenses/moonbit-core/NOTICE"
+            actual = sha256(read(notice)).hexdigest()
+            if actual not in (RC1_NOTICE, UPSTREAM_LICENSE_DIGESTS[notice]):
+                raise ValueError(f"distribution license or notice differs: {notice}")
+            for name, contents in files.items():
+                if name != notice and read(name) != contents:
                     raise ValueError(f"distribution license or notice differs: {name}")
-            legacy = json.loads(read("scenario-1/result.json"))["source_head"] in LEGACY_HEADS
+            head = json.loads(read("scenario-1/result.json"))["source_head"]
+            expected_notice = RC1_NOTICE if head in RC1_HEADS else UPSTREAM_LICENSE_DIGESTS[notice]
+            if actual != expected_notice:
+                raise ValueError("distribution core NOTICE differs from the release toolchain")
+            legacy = head in LEGACY_HEADS
             if legacy:
                 cases = tuple(case for case in CASES if case[0] != 6)
             expected = {name for name in ARTIFACT_NAMES if not legacy or not name.startswith("scenario-6/")}

@@ -7,8 +7,9 @@ import sys
 import unittest
 import uuid
 from zipfile import ZipFile
-from rtos import ROOT, validate_uart
-from verify_firmware import ARTIFACT_NAMES, audit_artifact, check_link_map, license_files
+from rtos import ROOT, VERSION, validate_uart
+from verify_firmware import (ARTIFACT_NAMES, RC1_VERSION, audit_artifact,
+                             check_link_map, check_toolchain, license_files)
 
 EVIDENCE = ROOT / 'docs/evidence/rtos-20261207'
 
@@ -111,6 +112,26 @@ class RunnerChecks(unittest.TestCase):
 
 
 class DistributionChecks(unittest.TestCase):
+    def test_only_released_rc1_heads_can_use_the_old_toolchain(self):
+        previous = "975a6f0beed232799d0d6279f7eafed0da7f1805"
+        old = dict(source_head=previous, core_version=RC1_VERSION, moonc="v"+RC1_VERSION)
+        check_toolchain(old)
+        for head in (None, "f"*40):
+            with self.assertRaisesRegex(ValueError, "compiler and core"):
+                check_toolchain(dict(old, source_head=head))
+            with self.assertRaisesRegex(ValueError, "compiler and core"):
+                check_toolchain(dict(old, source_head=head, moonc="v"+VERSION))
+
+    def test_rc3_requires_both_imported_interfaces(self):
+        prefix = "lib/core/_build/native/release/bundle/"
+        record = dict(source_head=None, core_version=VERSION, moonc="v"+VERSION,
+                      toolchain_sha256={})
+        for pkg in ("builtin", "prelude"):
+            with self.assertRaisesRegex(ValueError, "interface digest for "+pkg):
+                check_toolchain(record)
+            record["toolchain_sha256"][prefix+pkg+"/"+pkg+".mi"] = "a"*64
+        check_toolchain(record)
+
     def test_licenses_must_be_complete_and_match_the_upstream_copies(self):
         work = ROOT / '_build' / ('distribution-check-' + uuid.uuid4().hex)
         work.mkdir(parents=True)
