@@ -4,7 +4,7 @@
 
 目标为 QEMU MPS2 AN385，Cortex-M3，Thumb，无宿主操作系统。FLASH 从 0 开始、RAM 从 0x20000000 开始，UART0 位于 0x40004000。布局由 `ports/cortex-m3/link.ld` 定义；不直接适用于 STM32 等不同外设映射的芯片。
 
-固定 MoonBit **`1.0.0-rc1+3c0520448`**，必须同时安装完全相同版本的 core 并 bundle native；Python 需要 3.11+。脚本核对 `moonc -v` 和 core 的 `moon.mod` 版本，引用工具链提供的 ABI 头。ARM GCC、QEMU 放在 PATH，或指定 `ARM_GCC`、`QEMU_ARM`。`MOON_HOME` 指向工具链目录，Windows 默认 `D:/Codex/toolchains/moon-1.0.0-rc1`。
+固定 MoonBit **`1.0.0-rc3+59b6157b9`**，必须同时安装完全相同版本的 core 并 bundle native；Python 需要 3.11+。脚本核对 `moonc -v` 和 core 的 `moon.mod` 版本，引用工具链提供的 ABI 头。ARM GCC、QEMU 放在 PATH，或指定 `ARM_GCC`、`QEMU_ARM`。`MOON_HOME` 指向工具链目录，Windows 默认 `D:/Codex/toolchains/moon-1.0.0-rc3`。
 
 ```sh
 moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a
@@ -31,7 +31,7 @@ flowchart TB
   P --> A
 ```
 
-复位初始化数据/BSS，调用 MoonBit 全局初始化、建立固定资源和独立栈。RC1 生成的 `moonbit_init()` 首先调用 `moonbit_runtime_init(0,0)`，由本端口建立一次 boot arena 初始化状态，再创建常驻 MoonBit 内核资源。SVC 进入首个 PSP 任务；SysTick 推进 tick、处理超时并触发 PendSV。PendSV 保存现场并询问 MoonBit 的 `pick()`，C 中没有另一份调度算法。任务返回后进入退出路径；无就绪业务任务时 idle 执行 WFI。
+复位初始化数据/BSS，调用 MoonBit 全局初始化、建立固定资源和独立栈。RC3 生成的 `moonbit_init()` 首先调用 `moonbit_runtime_init(0,0)`，由本端口建立一次 boot arena 初始化状态，再创建常驻 MoonBit 内核资源。SVC 进入首个 PSP 任务；SysTick 推进 tick、处理超时并触发 PendSV。PendSV 保存现场并询问 MoonBit 的 `pick()`，C 中没有另一份调度算法。任务返回后进入退出路径；无就绪业务任务时 idle 执行 WFI。
 
 UART 依次记录 `MOONDEADLINE_BOOT`、`MOONBIT_INIT_OK`、`TASKS_READY`、`FIRST_TASK`、`TASK_ENTER`。脚本检查完整顺序和首个选择任务与实际进入任务的身份一致，避免把只完成链接或只打印启动行视为核心流程通过。
 
@@ -66,7 +66,7 @@ UART 依次记录 `MOONDEADLINE_BOOT`、`MOONBIT_INIT_OK`、`TASKS_READY`、`FIR
 
 ## 内存与错误
 
-初始化创建 20 个常驻对象，实测启动 arena 使用 1,560 字节，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。RC1 初始化入口拒绝非空宿主参数、初始化前分配、重复初始化及重复冻结，防止重置在用的 arena。分配长度先检查再对齐/移位，避免 ARM32 大尺寸回绕；引用计数采用官方上界与宏，并启用 `MOONBIT_RC_BOUND_CHECK=1`。未启用通用循环回收。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
+初始化创建 20 个常驻对象，实测启动 arena 使用 1,560 字节，之后不创建字符串、闭包、可增长集合或临时堆对象。`runtime.c` 提供 boot arena、数组和常驻引用计数适配；冻结后的分配、释放到零或 panic 均终止运行，不能作为通用垃圾回收实现。RC3 初始化入口拒绝非空宿主参数、初始化前分配、重复初始化及重复冻结，防止重置在用的 arena。分配长度先检查再对齐/移位，避免 ARM32 大尺寸回绕；引用计数采用官方上界与宏，并启用 `MOONBIT_RC_BOUND_CHECK=1`。未启用通用循环回收。编译器会内联 allocator，因此同时封锁 `malloc` 和数组分配。
 
 实际负例分别在任务开始后注入栈损坏、分配请求和重复 `moonbit_runtime_init(0,0)`，验证 `PANIC 72/81/88`。大尺寸溢出、非空宿主参数、重复冻结等额外保护为当前代码边界检查，本轮未单独注入这些故障。
 

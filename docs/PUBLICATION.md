@@ -1,5 +1,11 @@
 # 公开发布核验
 
+## 0.5.1 目标平台复验
+
+[GitHub 发行版](https://github.com/btlqql/moon-deadline/releases/tag/v0.5.1) · [MoonCakes](https://mooncakes.io/docs/btlqql/moon_deadline@0.5.1) · [RC3 复现说明](VALIDATION.md)
+
+独立固件 ZIP 随包提供 RC3 新版 Core NOTICE。验证器根据已发表的四个 RC1 提交精确识别历史工具链，按旧散列复核历史归属文件。0.5.0 仍要求九个场景。当前构建以及缺少 Git 元数据的源码包使用 RC3，须验证两个接口输入和新归属文件。
+
 ## 0.5.0 多队列接收
 
 兼容单队列调用，新接口为 `receive_any` 和 `received_from`。同版 CI 运行四个宿主后端和九个 Cortex-M3 场景，ZIP 由许可检查和运行验收脚本生成。核验旧版 ZIP 时，脚本通过三个已发布 RC1 提交识别旧格式。 [固件附件](https://github.com/btlqql/moon-deadline/releases/tag/v0.5.0) · [MoonCakes](https://mooncakes.io/docs/btlqql/moon_deadline@0.5.0)

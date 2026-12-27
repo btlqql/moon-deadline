@@ -1,5 +1,13 @@
 # 运行验证记录
 
+## 0.5.1 · RC3 复测
+
+在 compiler 和 Core `1.0.0-rc3+59b6157b9` 上，`moon check --target all --deny-warn` 通过。JS、Wasm、Wasm GC 分别在调试和发布模式通过 20 条测试。独立分析核对 48 个模型，`python -B scripts/test_rtos_runner.py` 通过 17 条验收脚本测试。
+
+RC3 不接受旧的 `-std-path`。构建改为显式导入 `builtin.mi` 和 `prelude.mi`，以 `foreign_library` 编译桥接代码，再链接三个 Core 包、调度内核和任务。每例记录两份接口摘要。启动前比较安装目录与分发目录中的 Core 许可及归属副本。
+
+在 [九例固件包](https://github.com/btlqql/moon-deadline/releases/download/v0.5.1/cortex-m3-firmware-and-uart.zip) 中，六个正例都从复位执行到任务完成。场景 6 依次报告控制消息 201、采样值 101、等待超时和迟到的样本 102。场景 5 在 150,010 tick 完成 150,012 次切换。三个保护用例分别以 72、81 和 88 终止。以下 RC1 结果用于历史对照。
+
 ## 0.5.0 多队列接收
 
 同版源码执行 `moon test --target js --deny-warn` 可运行 20 条测试。新增 4 条覆盖非法掩码的原子拒绝、满队列发送恢复、优先级继承、回绕超时和槽复用。其中一条对两个等待任务各 15 种有效掩码、两次有序投递各 4 个队列逐项穷举，共 3,600 组。参考模型使用独立的消息列表，与内核比较交付对象、队列号、数据、剩余缓冲数量和顺序。 [测试代码](../rtos/select_wbtest.mbt)

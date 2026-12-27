@@ -1,8 +1,26 @@
 # MoonDeadline RTOS
 
-MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.5.0。
+MoonBit 实现的有界抢占式 RTOS 核心与 Cortex-M3 裸机执行端口，Apache-2.0，源码版本 0.5.1。
 
 任务调度、等待/唤醒、传递式优先级继承、信号量和消息队列由 MoonBit 实现；C/Thumb 汇编负责复位、异常入口、独立任务栈及硬件寄存器访问。MoonBit 任务编译为 ARM ELF，在 **QEMU `mps2-an385` Cortex-M3** 上从复位入口运行。没有实体开发板验证。
+
+## 两条消息的最短复现
+
+安装 [MoonBit](https://www.moonbitlang.com/download/) 和配套 Core `1.0.0-rc3+59b6157b9`，准备 Node.js 22。以下命令运行 MoonBit 内核，不需要 ARM 编译器或模拟器。
+
+```sh
+git clone --branch v0.5.1 https://github.com/btlqql/moon-deadline.git
+cd moon-deadline
+moonc -v
+moon run cmd/selector --target js
+```
+
+[示例程序](cmd/selector/main.mbt) 先让任务等待两个队列，再连续发送控制消息和样本。程序核对来源、数据和队列余量，任一条件错误即终止。预期输出如下。
+
+```text
+control=201 pending=1
+sample=101 pending=0
+```
 
 ## 同时等待采样和控制消息
 
@@ -28,16 +46,16 @@ test "control wins while sample stays buffered" {
 
 ## 运行裸机示例
 
-需要 Python **3.11+**、MoonBit **`1.0.0-rc1+3c0520448`** 及完全相同版本的 core、GNU Arm Embedded GCC、QEMU system-arm。工具加入 PATH；可通过 `ARM_GCC`、`QEMU_ARM` 指定完整程序路径，`MOON_HOME` 指向工具链目录。Windows 默认工具链位于 `D:/Codex/toolchains/moon-1.0.0-rc1`；工具与输出均可放在 D 盘。
+需要 Python **3.11+**、MoonBit **`1.0.0-rc3+59b6157b9`** 及完全相同版本的 core、GNU Arm Embedded GCC、QEMU system-arm。工具加入 PATH；可通过 `ARM_GCC`、`QEMU_ARM` 指定完整程序路径，`MOON_HOME` 指向工具链目录。Windows 默认工具链位于 `D:/Codex/toolchains/moon-1.0.0-rc3`；工具与输出均可放在 D 盘。
 
 先构建匹配的 native core。Windows PowerShell 可执行：
 
 ```powershell
-$env:MOON_HOME = 'D:/Codex/toolchains/moon-1.0.0-rc1'
+$env:MOON_HOME = 'D:/Codex/toolchains/moon-1.0.0-rc3'
 & "$env:MOON_HOME/bin/moon.exe" -C "$env:MOON_HOME/lib/core" bundle --target native --warn-list -a
 ```
 
-Linux 使用 `moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a`。在仓库根目录执行以下命令复跑全部验收场景。
+Linux 安装后若尚未设置该变量，执行 `export MOON_HOME="$(dirname "$(dirname "$(command -v moon)")")"`。然后执行 `moon -C "$MOON_HOME/lib/core" bundle --target native --warn-list -a`。在仓库根目录执行以下命令复跑全部验收场景。
 
 ```sh
 python -B scripts/verify_firmware.py
@@ -47,7 +65,7 @@ python -B scripts/verify_firmware.py
 
 ## 核对发布附件
 
-将 0.5.0 的 `cortex-m3-firmware-and-uart.zip` 下载到同版源码目录。包内有项目许可、MoonBit SDK 头文件的 Apache-2.0 许可全文，以及 MoonBit Core 的许可全文与归属声明。第一条命令只需 Python 3.11+，可离线核对许可原文、九份 ELF 的 SHA-256、链接映射与 UART 执行结果。第二条命令另需 QEMU，直接执行 ZIP 中的 ELF。 [固件下载](https://github.com/btlqql/moon-deadline/releases/download/v0.5.0/cortex-m3-firmware-and-uart.zip) · [许可来源与分发范围](THIRD_PARTY.md)
+将 0.5.1 的 `cortex-m3-firmware-and-uart.zip` 下载到同版源码目录。包内有项目许可、MoonBit SDK 头文件的 Apache-2.0 许可全文，以及 MoonBit Core 的许可全文与归属声明。第一条命令只需 Python 3.11+，可离线核对许可原文、九份 ELF 的 SHA-256、链接映射与 UART 执行结果。第二条命令另需 QEMU，直接执行 ZIP 中的 ELF。 [固件下载](https://github.com/btlqql/moon-deadline/releases/download/v0.5.1/cortex-m3-firmware-and-uart.zip) · [许可来源与分发范围](THIRD_PARTY.md)
 
 ```sh
 python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip
@@ -56,7 +74,7 @@ python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip 
 
 从源码验收并生成同结构 ZIP 的命令为 `python -B scripts/verify_firmware.py --package _build/distribution/cortex-m3-firmware-and-uart.zip`。CI 在检查通过后上传这份 ZIP。 [发布与复核记录](docs/PUBLICATION.md)
 
-0.4.1 修复了指定 RC1 下的两层问题：旧 `core.core` 输入已失效，生成的 `moonbit_init()` 新调用 `moonbit_runtime_init(0,0)`。端口现在提供与受限 boot arena 配套的一次初始化，并拒绝重复初始化。原始失败命令与修复后执行结果均在 [本轮证据](docs/evidence/rtos-20261207/summary.json)；在包含历史对象的 Git 克隆中，可用 `python scripts/reproduce_rc1_failure.py` 从保留的 0.4.0 快照重现两层失败。普通固件构建支持下载的源码压缩包，不要求 Git 元数据。
+0.4.1 修复了指定 RC1 下的两层问题：旧 `core.core` 输入已失效，生成的 `moonbit_init()` 新调用 `moonbit_runtime_init(0,0)`。端口现在提供与受限 boot arena 配套的一次初始化，并拒绝重复初始化。原始失败命令与修复后执行结果均在 [RC1 历史证据](docs/evidence/rtos-20261207/summary.json)；切换至 RC1 工具链并在包含历史对象的 Git 克隆中，可用 `python scripts/reproduce_rc1_failure.py` 从保留的 0.4.0 快照重现两层失败。普通固件构建支持下载的源码压缩包，不要求 Git 元数据。
 
 | 场景 | 已实现行为与检查 |
 |---|---|
@@ -70,10 +88,10 @@ python -B scripts/verify_firmware.py --artifact cortex-m3-firmware-and-uart.zip 
 
 完整复现见 [端口说明](docs/RTOS.md)，原始结果见 [验证记录](docs/VALIDATION.md)；公共结果见 [Actions](https://github.com/btlqql/moon-deadline/actions)。QEMU 加速虚拟时间不表示实体硬件性能。
 
-## 复用核心
+## 在另一个 MoonBit 工程中复用核心
 
 ```sh
-moon add btlqql/moon_deadline@0.5.0
+moon add btlqql/moon_deadline@0.5.1
 ```
 
 在 `moon.pkg` 导入 `"btlqql/moon_deadline/rtos" @rt`。接口见 [rtos/pkg.generated.mbti](rtos/pkg.generated.mbti)。

@@ -1,5 +1,9 @@
 # 评审意见整改核对
 
+## 十二月验收工具链与交付
+
+当前验收版本 0.5.1 使用 compiler 和 Core `1.0.0-rc3+59b6157b9`。验收者可运行 `moon run cmd/selector --target js` 检查两次交付，再按 [验证记录](VALIDATION.md) 核对六个正例、三个保护用例以及随包许可。下文按反馈发生时的版本保留原问题与整改过程。
+
 ## 十二月初审反馈与 0.4.3 分发修订
 
 反馈指出，v0.4.2 的独立固件 ZIP 随 ELF 分发了 MoonBit 官方 SDK 头文件展开的引用计数代码，包内缺上游 Apache-2.0 许可副本。独立 ZIP 现随包交付 MoonBit 原生 SDK 的 Apache-2.0 许可全文及 MoonBit Core 的许可全文和归属声明。源码根许可证与上游原文各有独立路径。CI 验收包含 ZIP 内容、许可原文、链接映射和八份 ELF 的运行证据。 [许可来源和包内路径](../THIRD_PARTY.md) · [核验脚本](../scripts/verify_firmware.py) · [固件下载](https://github.com/btlqql/moon-deadline/releases/download/v0.4.3/cortex-m3-firmware-and-uart.zip)
@@ -10,7 +14,7 @@
 
 修复后的实际 QEMU 执行覆盖复位、MoonBit 初始化、资源就绪、SVC 首任务选择和真实任务入口，5 个正例均 `RTOS_PASS`；栈损坏、启动后分配、重复初始化 3 个负例按 `PANIC 72/81/88` 拒绝。具体命令、源文件散列、工具版本与原始失败/成功日志见 [本轮验证](VALIDATION.md)。这是目标架构 QEMU 结果，没有实体板记录。
 
-CI 已同时固定 compiler 与 core 精确 RC1，检查四个宿主后端及全部 8 个 QEMU 用例，失败会阻止作业通过；具体公共结果以对应 Actions 运行记录为准。
+0.4.1 的 CI 同时固定 compiler 与 core 精确 RC1，检查四个宿主后端及全部 8 个 QEMU 用例，失败会阻止作业通过；具体公共结果以对应 Actions 运行记录为准。
 
 ## 历史初审整改与现有功能
 
